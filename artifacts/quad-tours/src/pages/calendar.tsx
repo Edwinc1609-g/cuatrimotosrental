@@ -8,7 +8,8 @@ import { es } from "date-fns/locale";
 import { 
   ChevronLeft, ChevronRight, ChevronFirst, ChevronLast,
   CalendarDays, RefreshCw, Plus, Search, Map as MapIcon,
-  ArrowLeft, Receipt, StickyNote, Info, Bike as BikeIcon, Clock, Users, Calendar as CalIcon, XCircle
+  ArrowLeft, Receipt, StickyNote, Info, Bike as BikeIcon, Clock, Users, Calendar as CalIcon, XCircle,
+  ShieldCheck, UserPlus, X, CheckCircle2
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { authFetch } from "@/lib/auth-fetch";
@@ -340,16 +341,22 @@ function paymentStatusLabel(totalPrice: number, paidAmount: number, status: stri
 function AnimatePresencePanel({ reservation: initRes, onClose, routes, motos, onRefresh }: any) {
   const queryClient = useQueryClient();
   const [reservation, setReservation] = useState<any>(initRes);
-  const [activeTab, setActiveTab] = useState<"info" | "payments" | "notes">("info");
+  const [activeTab, setActiveTab] = useState<"info" | "passengers" | "payments" | "notes">("info");
   const [showPayModal, setShowPayModal] = useState(false);
   const [payments, setPayments] = useState<any[]>([]);
   const [loadingPayments, setLoadingPayments] = useState(false);
+  const [passengers, setPassengers] = useState<any[]>([]);
+  const [loadingPassengers, setLoadingPassengers] = useState(false);
+  const [pendingForms, setPendingForms] = useState<Record<number, any>>({});
+  const [savingPassenger, setSavingPassenger] = useState<number | null>(null);
   const updateMut = useUpdateReservation();
 
   // Sync when parent reservation changes (e.g. clicking a different chip)
   useEffect(() => {
     setReservation(initRes);
     setActiveTab("info");
+    setPassengers([]);
+    setPendingForms({});
   }, [initRes?.id]);
 
   // Fetch payment history when Payments tab is active
@@ -360,6 +367,30 @@ function AnimatePresencePanel({ reservation: initRes, onClose, routes, motos, on
         .then((data: any) => setPayments(Array.isArray(data) ? data : []))
         .finally(() => setLoadingPayments(false));
     }
+  }, [activeTab, reservation?.id]);
+
+  // Fetch passengers when passengers tab is active
+  const refreshPassengers = () => {
+    if (!reservation?.id) return;
+    setLoadingPassengers(true);
+    authFetch(`/api/reservations/${reservation.id}/passengers`)
+      .then((data: any) => {
+        const list = Array.isArray(data) ? data : [];
+        setPassengers(list);
+        // Auto-open blank forms for each missing slot
+        const total = reservation.numPassengers || 0;
+        const missing = total - list.length;
+        const forms: Record<number, any> = {};
+        for (let i = 0; i < missing; i++) {
+          forms[i] = { name: "", documentType: "cedula", documentNumber: "", birthDate: "", phone: "", emergencyContact: "", emergencyPhone: "" };
+        }
+        setPendingForms(forms);
+      })
+      .finally(() => setLoadingPassengers(false));
+  };
+
+  useEffect(() => {
+    if (activeTab === "passengers") refreshPassengers();
   }, [activeTab, reservation?.id]);
 
   if (!reservation) return null;
@@ -384,10 +415,48 @@ function AnimatePresencePanel({ reservation: initRes, onClose, routes, motos, on
     }
   };
 
+  const numPassengers = reservation.numPassengers || 0;
+  const registeredCount = passengers.length;
+  const missingCount = Math.max(0, numPassengers - registeredCount);
+
+  const handleSavePassenger = async (idx: number) => {
+    const form = pendingForms[idx];
+    if (!form?.name?.trim()) { toast({ title: "El nombre es obligatorio", variant: "destructive" }); return; }
+    setSavingPassenger(idx);
+    try {
+      await authFetch(`/api/reservations/${reservation.id}/passengers`, {
+        method: "POST",
+        body: JSON.stringify(form),
+      });
+      toast({ title: "Pasajero guardado" });
+      refreshPassengers();
+    } catch (e: any) {
+      toast({ title: "Error", description: e.message, variant: "destructive" });
+    } finally {
+      setSavingPassenger(null);
+    }
+  };
+
+  const handleRemovePassenger = async (pid: number, name: string) => {
+    if (!confirm(`¿Eliminar a ${name}?`)) return;
+    try {
+      await authFetch(`/api/reservations/${reservation.id}/passengers/${pid}`, { method: "DELETE" });
+      toast({ title: "Pasajero eliminado" });
+      refreshPassengers();
+    } catch (e: any) {
+      toast({ title: "Error", description: e.message, variant: "destructive" });
+    }
+  };
+
+  const setFormField = (idx: number, key: string, value: string) => {
+    setPendingForms(prev => ({ ...prev, [idx]: { ...prev[idx], [key]: value } }));
+  };
+
   const TABS = [
-    { id: "info",     label: "Info del Tour", icon: Info },
-    { id: "payments", label: "Pagos", icon: Receipt },
-    { id: "notes",    label: "Notas", icon: StickyNote },
+    { id: "info",       label: "Info del Tour", icon: Info },
+    { id: "passengers", label: "Pasajeros", icon: ShieldCheck, badge: missingCount > 0 && !loadingPassengers && activeTab !== "passengers" ? missingCount : null },
+    { id: "payments",   label: "Pagos", icon: Receipt },
+    { id: "notes",      label: "Notas", icon: StickyNote },
   ];
 
   return (
@@ -450,7 +519,12 @@ function AnimatePresencePanel({ reservation: initRes, onClose, routes, motos, on
                   )}
                 >
                   <Icon className="w-4 h-4 shrink-0" />
-                  {tab.label}
+                  <span className="flex-1">{tab.label}</span>
+                  {(tab as any).badge && (
+                    <span className="w-5 h-5 bg-amber-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center shrink-0">
+                      {(tab as any).badge}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -535,6 +609,155 @@ function AnimatePresencePanel({ reservation: initRes, onClose, routes, motos, on
                       )}
                     </div>
                   </section>
+                )}
+              </div>
+            )}
+
+            {/* Passengers tab */}
+            {activeTab === "passengers" && (
+              <div className="space-y-4 max-w-xl">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-widest flex items-center gap-2">
+                    <ShieldCheck className="w-3.5 h-3.5 text-blue-500" /> Pasajeros / Seguro de Salud
+                  </h3>
+                  <span className="text-xs bg-muted text-muted-foreground px-2 py-0.5 rounded-full">
+                    {registeredCount} de {numPassengers} registrado{numPassengers !== 1 ? "s" : ""}
+                  </span>
+                </div>
+
+                {loadingPassengers ? (
+                  <div className="text-center py-8 text-muted-foreground text-sm">Cargando...</div>
+                ) : (
+                  <>
+                    {/* Already registered passengers */}
+                    {passengers.map((p: any) => (
+                      <div key={p.id} className="bg-card border border-border rounded-xl p-4 flex items-start justify-between gap-3">
+                        <div className="flex items-start gap-3 min-w-0">
+                          <div className="w-8 h-8 bg-emerald-100 rounded-lg flex items-center justify-center shrink-0 mt-0.5">
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="font-semibold text-sm">{p.name}</p>
+                            {p.documentNumber && (
+                              <p className="text-xs text-muted-foreground">
+                                {p.documentType === "cedula" ? "Cédula" : p.documentType === "passport" ? "Pasaporte" : "Doc"}: {p.documentNumber}
+                              </p>
+                            )}
+                            {p.birthDate && <p className="text-xs text-muted-foreground">Nac: {p.birthDate}</p>}
+                            {p.emergencyContact && (
+                              <p className="text-xs text-muted-foreground">🚨 {p.emergencyContact}{p.emergencyPhone ? ` · ${p.emergencyPhone}` : ""}</p>
+                            )}
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => handleRemovePassenger(p.id, p.name)}
+                          className="p-1.5 rounded-lg hover:bg-rose-50 text-muted-foreground hover:text-rose-500 transition-colors shrink-0"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+
+                    {/* Pending forms for missing passengers */}
+                    {Object.keys(pendingForms).map(idxStr => {
+                      const idx = parseInt(idxStr);
+                      const form = pendingForms[idx];
+                      const slotNum = registeredCount + idx + 1;
+                      return (
+                        <div key={idx} className="bg-blue-50 border border-blue-200 rounded-xl p-4 space-y-3">
+                          <p className="text-sm font-semibold text-blue-800 flex items-center gap-2">
+                            <UserPlus className="w-4 h-4" />
+                            Pasajero {slotNum} de {numPassengers}
+                            {missingCount > 0 && <span className="text-xs font-normal text-blue-600">— datos para seguro</span>}
+                          </p>
+                          <div className="space-y-2">
+                            <input
+                              value={form.name}
+                              onChange={e => setFormField(idx, "name", e.target.value)}
+                              placeholder="Nombre completo *"
+                              className="w-full px-3 py-2 bg-white border border-blue-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-200"
+                            />
+                            <div className="grid grid-cols-2 gap-2">
+                              <select
+                                value={form.documentType}
+                                onChange={e => setFormField(idx, "documentType", e.target.value)}
+                                className="w-full px-3 py-2 bg-white border border-blue-200 rounded-lg text-sm outline-none"
+                              >
+                                <option value="cedula">Cédula</option>
+                                <option value="passport">Pasaporte</option>
+                                <option value="otro">Otro</option>
+                              </select>
+                              <input
+                                value={form.documentNumber}
+                                onChange={e => setFormField(idx, "documentNumber", e.target.value)}
+                                placeholder="Nº documento"
+                                className="w-full px-3 py-2 bg-white border border-blue-200 rounded-lg text-sm outline-none"
+                              />
+                            </div>
+                            <div className="grid grid-cols-2 gap-2">
+                              <div>
+                                <label className="text-xs text-muted-foreground block mb-0.5">Fecha de nacimiento</label>
+                                <input
+                                  type="date"
+                                  value={form.birthDate}
+                                  onChange={e => setFormField(idx, "birthDate", e.target.value)}
+                                  className="w-full px-3 py-2 bg-white border border-blue-200 rounded-lg text-sm outline-none"
+                                />
+                              </div>
+                              <div>
+                                <label className="text-xs text-muted-foreground block mb-0.5">Teléfono</label>
+                                <input
+                                  value={form.phone}
+                                  onChange={e => setFormField(idx, "phone", e.target.value)}
+                                  placeholder="Cel. pasajero"
+                                  className="w-full px-3 py-2 bg-white border border-blue-200 rounded-lg text-sm outline-none"
+                                />
+                              </div>
+                            </div>
+                            <input
+                              value={form.emergencyContact}
+                              onChange={e => setFormField(idx, "emergencyContact", e.target.value)}
+                              placeholder="Contacto de emergencia (nombre)"
+                              className="w-full px-3 py-2 bg-white border border-blue-200 rounded-lg text-sm outline-none"
+                            />
+                            <input
+                              value={form.emergencyPhone}
+                              onChange={e => setFormField(idx, "emergencyPhone", e.target.value)}
+                              placeholder="Teléfono de emergencia"
+                              className="w-full px-3 py-2 bg-white border border-blue-200 rounded-lg text-sm outline-none"
+                            />
+                          </div>
+                          <button
+                            onClick={() => handleSavePassenger(idx)}
+                            disabled={savingPassenger === idx || !form.name?.trim()}
+                            className="w-full py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 disabled:opacity-50 transition-colors"
+                          >
+                            {savingPassenger === idx ? "Guardando..." : "Guardar pasajero"}
+                          </button>
+                        </div>
+                      );
+                    })}
+
+                    {/* Add extra passenger button (beyond numPassengers) */}
+                    {missingCount === 0 && (
+                      <button
+                        onClick={() => {
+                          const nextIdx = Object.keys(pendingForms).length;
+                          setPendingForms(prev => ({ ...prev, [nextIdx]: { name: "", documentType: "cedula", documentNumber: "", birthDate: "", phone: "", emergencyContact: "", emergencyPhone: "" } }));
+                        }}
+                        className="w-full py-2 border-2 border-dashed border-border rounded-xl text-sm text-muted-foreground hover:border-primary hover:text-primary transition-colors flex items-center justify-center gap-2"
+                      >
+                        <UserPlus className="w-4 h-4" /> Agregar pasajero adicional
+                      </button>
+                    )}
+
+                    {numPassengers === 0 && passengers.length === 0 && Object.keys(pendingForms).length === 0 && (
+                      <div className="text-center py-10">
+                        <ShieldCheck className="w-10 h-10 text-muted-foreground/30 mx-auto mb-3" />
+                        <p className="text-muted-foreground text-sm">Esta reserva no tiene pasajeros asignados</p>
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
             )}
