@@ -4,17 +4,7 @@ import { cn } from "@/lib/utils";
 import { useBusinessSettings } from "@/contexts/BusinessSettingsContext";
 import { useToast } from "@/hooks/use-toast";
 
-const BASE = import.meta.env.BASE_URL?.replace(/\/$/, "") || "";
-
-async function apiFetch(path: string, opts?: RequestInit) {
-  const r = await fetch(`${BASE}${path}`, {
-    headers: { "Content-Type": "application/json" },
-    ...opts,
-  });
-  const body = r.status === 204 ? null : await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(body?.error || `HTTP ${r.status}`);
-  return body;
-}
+import { authFetch as apiFetch } from "@/lib/auth-fetch";
 
 function Field({
   label, icon: Icon, value, onChange, placeholder, type = "text", required = false

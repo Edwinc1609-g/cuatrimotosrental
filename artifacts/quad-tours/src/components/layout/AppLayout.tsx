@@ -34,6 +34,7 @@ import { useGetCurrentCashSession, useOpenCashSession } from "@workspace/api-cli
 import { useQueryClient } from "@tanstack/react-query";
 import { CloseCashModal } from "@/components/ui/close-cash-modal";
 import { useBusinessSettings } from "@/contexts/BusinessSettingsContext";
+import { useAuth } from "@/contexts/AuthContext";
 
 function formatCOP(amount: number) {
   return new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 }).format(amount);
@@ -248,6 +249,7 @@ function CashWidget() {
 export function AppLayout({ children }: { children: React.ReactNode }) {
   const [location] = useLocation();
   const { settings } = useBusinessSettings();
+  const { user, logout } = useAuth();
 
   const tabs = sectionTabs[location] || sectionTabs["/"];
 
@@ -340,20 +342,24 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             <CashWidget />
           </div>
 
-          {/* Right: Actions */}
-          <div className="flex items-center gap-1 w-40 justify-end">
-            <button className="w-9 h-9 rounded-xl flex items-center justify-center text-muted-foreground hover:bg-muted transition-colors">
-              <Search className="w-4.5 h-4.5" />
-            </button>
-            <button className="w-9 h-9 rounded-xl flex items-center justify-center text-muted-foreground hover:bg-muted transition-colors relative">
-              <Bell className="w-4.5 h-4.5" />
-            </button>
-            <div className="w-9 h-9 bg-primary rounded-xl flex items-center justify-center text-primary-foreground text-xs font-bold cursor-pointer ml-1 overflow-hidden" title={settings.name}>
-              {settings.logoUrl ? (
-                <img src={settings.logoUrl} alt="Logo" className="w-full h-full object-contain p-0.5"
-                  onError={e => { (e.target as HTMLImageElement).style.display = "none"; }} />
-              ) : initials}
+          {/* Right: User + logout */}
+          <div className="flex items-center gap-2 w-48 justify-end">
+            {user && (
+              <div className="hidden sm:flex flex-col items-end leading-none">
+                <span className="text-xs font-semibold text-foreground truncate max-w-[100px]">{user.name}</span>
+                <span className="text-[10px] text-muted-foreground truncate max-w-[100px]">{user.email}</span>
+              </div>
+            )}
+            <div className="w-8 h-8 bg-primary rounded-xl flex items-center justify-center text-primary-foreground text-xs font-bold overflow-hidden" title={user?.name}>
+              {user?.name?.charAt(0).toUpperCase() || initials}
             </div>
+            <button
+              onClick={logout}
+              title="Cerrar sesión"
+              className="w-8 h-8 rounded-xl flex items-center justify-center text-muted-foreground hover:bg-red-50 hover:text-red-500 transition-colors"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
           </div>
         </header>
 

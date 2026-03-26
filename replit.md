@@ -91,6 +91,37 @@ Generated Zod schemas from the OpenAPI spec (e.g. `HealthCheckResponse`). Used b
 
 Generated React Query hooks and fetch client from the OpenAPI spec (e.g. `useHealthCheck`, `healthCheck`).
 
+## QuadTours Application
+
+Multi-tenant ATV/quad bike tour management system. Supports multiple companies with isolated data.
+
+### Features
+- **Authentication**: JWT-based auth, company codes, 15-day free trial for new companies
+- **Multi-tenant**: Each company's data is fully isolated via `companyId` FK on all tables
+- **Companies & Users**: `companies` and `users` tables; admin role created on register
+- **Cash Register**: Open/close with 2-step close modal (balance per payment method + discrepancy summary)
+- **Calendar**: LobbyPMS-style reservation panel
+- **Modules**: Routes, Motos, Reservations, Alliances, Maintenance, Payment Methods, Business Settings
+
+### Auth Flow
+1. User enters company code (lookup `/api/auth/lookup-company`)
+2. User enters email + password for that company
+3. JWT (30-day) stored in localStorage; wired to generated api-client via `setAuthTokenGetter`
+4. Protected routes redirect to `/auth` when no valid token
+5. Register tab creates new company + admin user with 15-day trial
+
+### API Auth Middleware
+`artifacts/api-server/src/middleware/auth.ts` — `requireAuth` middleware reads `Authorization: Bearer <jwt>`, decodes payload `{userId, companyId, role}`, attaches to `req.auth`.
+
+### Key Files
+- `artifacts/api-server/src/middleware/auth.ts` — JWT middleware
+- `artifacts/api-server/src/routes/auth.ts` — register, login, lookup, /me
+- `artifacts/quad-tours/src/contexts/AuthContext.tsx` — auth state, login/logout/register
+- `artifacts/quad-tours/src/lib/auth-fetch.ts` — auth-aware fetch wrapper
+- `artifacts/quad-tours/src/pages/auth.tsx` — login + register UI
+- `lib/db/src/schema/companies.ts` — companies table
+- `lib/db/src/schema/users.ts` — users table
+
 ### `scripts` (`@workspace/scripts`)
 
 Utility scripts package. Each script is a `.ts` file in `src/` with a corresponding npm script in `package.json`. Run scripts via `pnpm --filter @workspace/scripts run <script>`. Scripts can import any workspace package (e.g., `@workspace/db`) by adding it as a dependency in `scripts/package.json`.

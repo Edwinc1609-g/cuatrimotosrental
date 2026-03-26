@@ -7,14 +7,7 @@ import { useGetCurrentCashSession, useOpenCashSession } from "@workspace/api-cli
 import { useQueryClient } from "@tanstack/react-query";
 import { formatCurrency } from "@/lib/utils";
 
-const BASE = import.meta.env.BASE_URL?.replace(/\/$/, "") || "";
-
-async function apiFetch(path: string, opts?: RequestInit) {
-  const r = await fetch(`${BASE}${path}`, { headers: { "Content-Type": "application/json" }, ...opts });
-  const body = r.status === 204 ? null : await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(body?.error || `HTTP ${r.status}`);
-  return body;
-}
+import { authFetch as apiFetch } from "@/lib/auth-fetch";
 
 const TYPE_ICONS: Record<string, any> = {
   cash: Banknote,

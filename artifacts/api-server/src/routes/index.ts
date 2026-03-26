@@ -1,5 +1,6 @@
 import { Router, type IRouter } from "express";
 import healthRouter from "./health";
+import authRouter from "./auth";
 import tourRoutesRouter from "./tourRoutes";
 import motosRouter from "./motos";
 import alliancesRouter from "./alliances";
@@ -12,6 +13,7 @@ import businessSettingsRouter from "./businessSettings";
 const router: IRouter = Router();
 
 router.use(healthRouter);
+router.use(authRouter);       // public — no auth required
 router.use(tourRoutesRouter);
 router.use(motosRouter);
 router.use(alliancesRouter);

@@ -1,18 +1,8 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
-
-const BASE = import.meta.env.BASE_URL?.replace(/\/$/, "") || "";
-
-async function apiFetch(path: string, opts?: RequestInit) {
-  const r = await fetch(`${BASE}${path}`, {
-    headers: { "Content-Type": "application/json" },
-    ...opts,
-  });
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  return r.json();
-}
+import { authFetch } from "@/lib/auth-fetch";
 
 export interface BusinessSettings {
-  id: number;
+  companyId?: number;
   name: string;
   legalName: string | null;
   nit: string | null;
@@ -26,16 +16,9 @@ export interface BusinessSettings {
 }
 
 const defaultSettings: BusinessSettings = {
-  id: 1,
   name: "QuadTours",
-  legalName: null,
-  nit: null,
-  address: null,
-  city: null,
-  phone: null,
-  email: null,
-  website: null,
-  logoUrl: null,
+  legalName: null, nit: null, address: null, city: null,
+  phone: null, email: null, website: null, logoUrl: null,
   updatedAt: new Date().toISOString(),
 };
 
@@ -57,7 +40,7 @@ export function BusinessSettingsProvider({ children }: { children: React.ReactNo
 
   const refresh = useCallback(async () => {
     try {
-      const data = await apiFetch("/api/business-settings");
+      const data = await authFetch("/api/business-settings");
       setSettings(data);
     } catch (e) {
       console.warn("Could not load business settings:", e);
@@ -66,9 +49,7 @@ export function BusinessSettingsProvider({ children }: { children: React.ReactNo
     }
   }, []);
 
-  useEffect(() => {
-    refresh();
-  }, [refresh]);
+  useEffect(() => { refresh(); }, [refresh]);
 
   return (
     <BusinessSettingsContext.Provider value={{ settings, isLoading, refresh }}>

@@ -1,3 +1,5 @@
+export * from "./companies";
+export * from "./users";
 export * from "./tourRoutes";
 export * from "./motos";
 export * from "./alliances";

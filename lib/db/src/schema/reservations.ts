@@ -4,9 +4,11 @@ import { z } from "zod/v4";
 import { tourRoutesTable } from "./tourRoutes";
 import { motosTable } from "./motos";
 import { alliancesTable } from "./alliances";
+import { companiesTable } from "./companies";
 
 export const reservationsTable = pgTable("reservations", {
   id: serial("id").primaryKey(),
+  companyId: integer("company_id").references(() => companiesTable.id),
   reservationCode: text("reservation_code").notNull().unique(),
   clientName: text("client_name").notNull(),
   clientEmail: text("client_email"),

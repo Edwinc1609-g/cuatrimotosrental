@@ -3,18 +3,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { X, ChevronRight, AlertTriangle, CheckCircle2, TrendingUp, TrendingDown, Minus as MinusIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatCurrency } from "@/lib/utils";
-
-const BASE = import.meta.env.BASE_URL?.replace(/\/$/, "") || "";
-
-async function apiFetch(path: string, opts?: RequestInit) {
-  const r = await fetch(`${BASE}${path}`, {
-    headers: { "Content-Type": "application/json" },
-    ...opts,
-  });
-  const body = r.status === 204 ? null : await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(body?.error || `HTTP ${r.status}`);
-  return body;
-}
+import { authFetch } from "@/lib/auth-fetch";
 
 interface Props {
   session: any;
@@ -51,8 +40,8 @@ export function CloseCashModal({ session, onClose, onClosed }: Props) {
       setLoadingMethods(true);
       try {
         const [pms, sessionDetail] = await Promise.all([
-          apiFetch("/api/payment-methods"),
-          apiFetch(`/api/cash-sessions/${session.id}`),
+          authFetch("/api/payment-methods"),
+          authFetch(`/api/cash-sessions/${session.id}`),
         ]);
 
         const txs: any[] = sessionDetail?.transactions || [];
@@ -130,7 +119,7 @@ export function CloseCashModal({ session, onClose, onClosed }: Props) {
     if (!closedBy.trim()) return;
     setClosing(true);
     try {
-      await apiFetch(`/api/cash-sessions/${session.id}/close`, {
+      await authFetch(`/api/cash-sessions/${session.id}/close`, {
         method: "POST",
         body: JSON.stringify({
           closingBalance: totalReported,

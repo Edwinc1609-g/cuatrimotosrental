@@ -5,7 +5,7 @@ import { Plus, Pencil, Trash2, CreditCard, Banknote, Wallet, Landmark, Smartphon
 import { toast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 
-const BASE = import.meta.env.BASE_URL?.replace(/\/$/, "") || "";
+import { authFetch as apiFetch } from "@/lib/auth-fetch";
 
 const TYPE_OPTIONS = [
   { value: "cash",     label: "Efectivo",        icon: Banknote },
@@ -27,15 +27,6 @@ function TypeIcon({ type, className }: { type: string; className?: string }) {
   const opt = TYPE_OPTIONS.find(o => o.value === type) || TYPE_OPTIONS[4];
   const Icon = opt.icon;
   return <Icon className={cn("w-4 h-4", className)} />;
-}
-
-async function apiFetch(path: string, opts?: RequestInit) {
-  const r = await fetch(`${BASE}${path}`, { headers: { "Content-Type": "application/json" }, ...opts });
-  if (!r.ok) {
-    const body = await r.json().catch(() => ({}));
-    throw new Error(body.error || `HTTP ${r.status}`);
-  }
-  return r.status === 204 ? null : r.json();
 }
 
 function usePaymentMethods() {
