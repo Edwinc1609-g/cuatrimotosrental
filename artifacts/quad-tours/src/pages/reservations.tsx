@@ -468,11 +468,9 @@ function ResFormPanel({ onClose }: { onClose: () => void }) {
       return;
     }
     setAvailabilityLoading(true);
-    const base = import.meta.env.BASE_URL?.replace(/\/$/, "") || "";
-    fetch(`${base}/api/motos/availability?date=${watchDate}&startTime=${watchStartTime}&durationMinutes=${route.durationMinutes}`)
-      .then(r => r.json())
-      .then(data => { setMotoAvailability(data); setAvailabilityLoading(false); })
-      .catch(() => { setMotoAvailability(null); setAvailabilityLoading(false); });
+    authFetch(`/api/motos/availability?date=${watchDate}&startTime=${watchStartTime}&durationMinutes=${route.durationMinutes}`)
+      .then(data => { setMotoAvailability(Array.isArray(data) ? data : []); setAvailabilityLoading(false); })
+      .catch(() => { setMotoAvailability([]); setAvailabilityLoading(false); });
   }, [watchDate, watchStartTime, watchRouteId, routes]);
 
   // Auto-update price when route changes
