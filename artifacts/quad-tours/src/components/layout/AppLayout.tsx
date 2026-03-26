@@ -30,8 +30,9 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
-import { useGetCurrentCashSession, useOpenCashSession, useCloseCashSession } from "@workspace/api-client-react";
+import { useGetCurrentCashSession, useOpenCashSession } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
+import { CloseCashModal } from "@/components/ui/close-cash-modal";
 
 function formatCOP(amount: number) {
   return new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 }).format(amount);
@@ -78,24 +79,26 @@ function CashWidget() {
   const queryClient = useQueryClient();
   const { data: session } = useGetCurrentCashSession();
   const openSession = useOpenCashSession();
-  const closeSession = useCloseCashSession();
 
-  const [showForm, setShowForm] = useState(false);
+  // Open cash form
+  const [showOpenForm, setShowOpenForm] = useState(false);
   const [openingBalance, setOpeningBalance] = useState("");
-  const [closingBalance, setClosingBalance] = useState("");
   const [operatorName, setOperatorName] = useState("");
   const ref = useRef<HTMLDivElement>(null);
 
+  // Close cash modal
+  const [showCloseModal, setShowCloseModal] = useState(false);
+
   useEffect(() => {
     function handleClick(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) setShowForm(false);
+      if (ref.current && !ref.current.contains(e.target as Node)) setShowOpenForm(false);
     }
     document.addEventListener("mousedown", handleClick);
     return () => document.removeEventListener("mousedown", handleClick);
   }, []);
 
   const isOpen = session?.status === "open";
-  const balance = isOpen 
+  const balance = isOpen
     ? (session?.openingBalance || 0) + (session?.totalIncome || 0) - (session?.totalExpenses || 0)
     : 0;
 
@@ -103,147 +106,140 @@ function CashWidget() {
     if (!operatorName.trim()) return;
     await openSession.mutateAsync({ data: { openingBalance: parseFloat(openingBalance) || 0, openedBy: operatorName } });
     queryClient.invalidateQueries();
-    setShowForm(false); setOpeningBalance(""); setOperatorName("");
+    setShowOpenForm(false);
+    setOpeningBalance("");
+    setOperatorName("");
   };
 
-  const handleClose = async () => {
-    if (!session || !operatorName.trim()) return;
-    await closeSession.mutateAsync({ id: session.id, data: { closingBalance: parseFloat(closingBalance) || 0, closedBy: operatorName } });
+  const handleClosed = () => {
     queryClient.invalidateQueries();
-    setShowForm(false); setClosingBalance(""); setOperatorName("");
+    setShowCloseModal(false);
   };
 
   return (
-    <div ref={ref} className="relative flex items-center gap-0">
-      {/* Cash info block */}
-      {isOpen ? (
-        <div className="flex items-center gap-4 px-4 py-1.5 border-x border-border/60">
-          <div className="text-xs">
-            <div className="text-muted-foreground leading-none mb-0.5">Caja activa</div>
-            <div className="font-bold text-foreground leading-none">{session?.openedBy || "Operador"}</div>
-          </div>
-          <div className="text-xs">
-            <div className="text-muted-foreground leading-none mb-0.5">Balance:</div>
-            <div className="font-bold text-emerald-600 leading-none">{formatCOP(balance)}</div>
-          </div>
-          <div className="flex items-center gap-1.5 text-muted-foreground">
-            <button title="Ingresos" className="p-1.5 rounded-lg hover:bg-muted transition-colors">
-              <Plus className="w-3.5 h-3.5 text-emerald-500" />
-            </button>
-            <button title="Gastos" className="p-1.5 rounded-lg hover:bg-muted transition-colors">
-              <Minus className="w-3.5 h-3.5 text-red-500" />
-            </button>
-            <button title="Ver historial" className="p-1.5 rounded-lg hover:bg-muted transition-colors">
-              <History className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="flex items-center gap-3 px-4 py-1.5 border-x border-border/60">
-          <div className="text-xs text-amber-600 font-medium flex items-center gap-1.5">
-            <Lock className="w-3.5 h-3.5" />
-            Caja cerrada
-          </div>
-        </div>
-      )}
-
-      {/* Action button */}
-      <button
-        onClick={() => setShowForm(!showForm)}
-        className={cn(
-          "flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all mx-2",
-          isOpen
-            ? "bg-red-500 hover:bg-red-600 text-white"
-            : "bg-emerald-500 hover:bg-emerald-600 text-white"
-        )}
-      >
+    <>
+      <div ref={ref} className="relative flex items-center gap-0">
+        {/* Cash info block */}
         {isOpen ? (
-          <><Lock className="w-3.5 h-3.5" /> Cerrar la caja</>
-        ) : (
-          <><LockOpen className="w-3.5 h-3.5" /> Abrir caja</>
-        )}
-      </button>
-
-      {/* Dropdown form */}
-      <AnimatePresence>
-        {showForm && (
-          <motion.div
-            initial={{ opacity: 0, y: -6, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -6, scale: 0.97 }}
-            transition={{ duration: 0.15 }}
-            className="absolute top-full left-1/2 -translate-x-1/2 z-50 mt-2 bg-card border border-border rounded-2xl shadow-2xl p-5 w-80"
-          >
-            <h3 className="font-bold text-base mb-4 flex items-center gap-2">
-              {isOpen
-                ? <><Lock className="w-4 h-4 text-red-500" /> Cerrar Caja</>
-                : <><LockOpen className="w-4 h-4 text-emerald-500" /> Abrir Caja</>
-              }
-            </h3>
-
-            {isOpen && (
-              <div className="grid grid-cols-3 gap-2 mb-4 text-xs">
-                <div className="bg-emerald-50 dark:bg-emerald-950/30 rounded-xl p-3 text-center">
-                  <div className="text-muted-foreground mb-1">Ingresos</div>
-                  <div className="font-bold text-emerald-600">{formatCOP(session?.totalIncome || 0)}</div>
-                </div>
-                <div className="bg-red-50 dark:bg-red-950/30 rounded-xl p-3 text-center">
-                  <div className="text-muted-foreground mb-1">Gastos</div>
-                  <div className="font-bold text-red-500">{formatCOP(session?.totalExpenses || 0)}</div>
-                </div>
-                <div className="bg-muted/50 rounded-xl p-3 text-center">
-                  <div className="text-muted-foreground mb-1">Neto</div>
-                  <div className="font-bold">{formatCOP(balance)}</div>
-                </div>
-              </div>
-            )}
-
-            <div className="space-y-3">
-              <div>
-                <label className="text-xs font-semibold text-muted-foreground block mb-1">Responsable *</label>
-                <input
-                  type="text"
-                  placeholder="Nombre del operador"
-                  value={operatorName}
-                  onChange={e => setOperatorName(e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-muted-foreground block mb-1">
-                  {isOpen ? "Saldo Final en Efectivo" : "Saldo Inicial"}
-                </label>
-                <input
-                  type="number"
-                  placeholder="0"
-                  value={isOpen ? closingBalance : openingBalance}
-                  onChange={e => isOpen ? setClosingBalance(e.target.value) : setOpeningBalance(e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none"
-                />
-              </div>
-              <div className="flex gap-2 pt-1">
-                <button
-                  onClick={() => setShowForm(false)}
-                  className="flex-1 px-3 py-2 text-sm bg-secondary text-secondary-foreground rounded-xl hover:bg-secondary/80 font-medium"
-                >
-                  Cancelar
-                </button>
-                <button
-                  onClick={isOpen ? handleClose : handleOpen}
-                  disabled={openSession.isPending || closeSession.isPending}
-                  className={cn(
-                    "flex-1 px-3 py-2 text-sm text-white rounded-xl font-bold disabled:opacity-50 transition-colors",
-                    isOpen ? "bg-red-500 hover:bg-red-600" : "bg-emerald-500 hover:bg-emerald-600"
-                  )}
-                >
-                  {(openSession.isPending || closeSession.isPending) ? "..." : isOpen ? "Cerrar Caja" : "Abrir Caja"}
-                </button>
-              </div>
+          <div className="flex items-center gap-4 px-4 py-1.5 border-x border-border/60">
+            <div className="text-xs">
+              <div className="text-muted-foreground leading-none mb-0.5">Caja activa</div>
+              <div className="font-bold text-foreground leading-none">{session?.openedBy || "Operador"}</div>
             </div>
-          </motion.div>
+            <div className="text-xs">
+              <div className="text-muted-foreground leading-none mb-0.5">Balance:</div>
+              <div className="font-bold text-emerald-600 leading-none">{formatCOP(balance)}</div>
+            </div>
+            <div className="flex items-center gap-1.5 text-muted-foreground">
+              <button title="Ingresos" className="p-1.5 rounded-lg hover:bg-muted transition-colors">
+                <Plus className="w-3.5 h-3.5 text-emerald-500" />
+              </button>
+              <button title="Gastos" className="p-1.5 rounded-lg hover:bg-muted transition-colors">
+                <Minus className="w-3.5 h-3.5 text-red-500" />
+              </button>
+              <button title="Ver historial" className="p-1.5 rounded-lg hover:bg-muted transition-colors">
+                <History className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex items-center gap-3 px-4 py-1.5 border-x border-border/60">
+            <div className="text-xs text-amber-600 font-medium flex items-center gap-1.5">
+              <Lock className="w-3.5 h-3.5" />
+              Caja cerrada
+            </div>
+          </div>
+        )}
+
+        {/* Action button */}
+        <button
+          onClick={() => {
+            if (isOpen) {
+              setShowCloseModal(true);
+            } else {
+              setShowOpenForm(!showOpenForm);
+            }
+          }}
+          className={cn(
+            "flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all mx-2",
+            isOpen
+              ? "bg-red-500 hover:bg-red-600 text-white"
+              : "bg-emerald-500 hover:bg-emerald-600 text-white"
+          )}
+        >
+          {isOpen ? (
+            <><Lock className="w-3.5 h-3.5" /> Cerrar la caja</>
+          ) : (
+            <><LockOpen className="w-3.5 h-3.5" /> Abrir caja</>
+          )}
+        </button>
+
+        {/* Open cash dropdown form */}
+        <AnimatePresence>
+          {showOpenForm && !isOpen && (
+            <motion.div
+              initial={{ opacity: 0, y: -6, scale: 0.97 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -6, scale: 0.97 }}
+              transition={{ duration: 0.15 }}
+              className="absolute top-full left-1/2 -translate-x-1/2 z-50 mt-2 bg-card border border-border rounded-2xl shadow-2xl p-5 w-80"
+            >
+              <h3 className="font-bold text-base mb-4 flex items-center gap-2">
+                <LockOpen className="w-4 h-4 text-emerald-500" /> Abrir Caja
+              </h3>
+              <div className="space-y-3">
+                <div>
+                  <label className="text-xs font-semibold text-muted-foreground block mb-1">Responsable *</label>
+                  <input
+                    type="text"
+                    placeholder="Nombre del operador"
+                    value={operatorName}
+                    onChange={e => setOperatorName(e.target.value)}
+                    className="w-full px-3 py-2 text-sm bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-muted-foreground block mb-1">Saldo Inicial en Efectivo</label>
+                  <input
+                    type="number"
+                    placeholder="0"
+                    value={openingBalance}
+                    onChange={e => setOpeningBalance(e.target.value)}
+                    className="w-full px-3 py-2 text-sm bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none"
+                  />
+                </div>
+                <div className="flex gap-2 pt-1">
+                  <button
+                    onClick={() => setShowOpenForm(false)}
+                    className="flex-1 px-3 py-2 text-sm bg-secondary text-secondary-foreground rounded-xl hover:bg-secondary/80 font-medium"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    onClick={handleOpen}
+                    disabled={openSession.isPending || !operatorName.trim()}
+                    className="flex-1 px-3 py-2 text-sm text-white rounded-xl font-bold disabled:opacity-50 transition-colors bg-emerald-500 hover:bg-emerald-600"
+                  >
+                    {openSession.isPending ? "..." : "Abrir Caja"}
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+
+      {/* Close cash 2-step modal */}
+      <AnimatePresence>
+        {showCloseModal && session && (
+          <CloseCashModal
+            session={session}
+            onClose={() => setShowCloseModal(false)}
+            onClosed={handleClosed}
+          />
         )}
       </AnimatePresence>
-    </div>
+    </>
   );
 }
 
