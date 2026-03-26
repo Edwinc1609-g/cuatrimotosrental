@@ -23,7 +23,7 @@ export default function Dashboard() {
   const todayTours = reservations?.filter(r => r.status !== 'cancelled').length || 0;
 
   return (
-    <div className="space-y-6">
+    <div className="p-6 space-y-6">
       {/* Hero Header */}
       <div className="relative rounded-3xl overflow-hidden bg-primary text-primary-foreground shadow-xl">
         <div className="absolute inset-0 z-0 opacity-20 bg-[url('/images/dashboard-hero.png')] bg-cover bg-center mix-blend-overlay" />

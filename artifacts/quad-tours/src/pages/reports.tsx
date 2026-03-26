@@ -31,7 +31,7 @@ export default function ReportsPage() {
   const COLORS = ['#10b981', '#6366f1', '#f59e0b', '#ef4444', '#8b5cf6'];
 
   return (
-    <div className="space-y-6">
+    <div className="p-6 space-y-6">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h1 className="text-3xl font-display font-bold">Reportes Financieros</h1>
@@ -48,7 +48,7 @@ export default function ReportsPage() {
       {isLoading ? (
         <div className="py-24 text-center text-muted-foreground">Generando reporte...</div>
       ) : activeData ? (
-        <div className="space-y-6">
+        <div className="p-6 space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
             <div className="bg-card p-5 rounded-2xl border border-border shadow-sm">
               <p className="text-sm text-muted-foreground font-medium mb-1">Ingresos Totales</p>
