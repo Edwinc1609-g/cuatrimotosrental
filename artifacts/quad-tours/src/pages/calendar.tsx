@@ -7,7 +7,7 @@ import {
 import { es } from "date-fns/locale";
 import { 
   ChevronLeft, ChevronRight, ChevronFirst, ChevronLast,
-  CalendarDays, RefreshCw, Plus, Search
+  CalendarDays, RefreshCw, Plus, Search, Map
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Link } from "wouter";
@@ -40,25 +40,25 @@ export default function CalendarPage() {
     startDate: format(startDate, "yyyy-MM-dd"),
     endDate: format(endDate, "yyyy-MM-dd"),
   });
-  const { data: motos, isLoading: loadingMotos } = useListMotos();
-  const { data: routes } = useListTourRoutes();
+  const { data: motos } = useListMotos();
+  const { data: routes, isLoading: loadingRoutes } = useListTourRoutes();
 
-  const visibleMotos = (motos || []).filter(m => m.status !== "retired");
-  const filteredMotos = search
-    ? visibleMotos.filter(m => m.name.toLowerCase().includes(search.toLowerCase()))
-    : visibleMotos;
+  const allRoutes = routes || [];
+  const filteredRoutes = search
+    ? allRoutes.filter(r => r.name.toLowerCase().includes(search.toLowerCase()))
+    : allRoutes;
 
-  function getReservationsForMotoAndDay(motoId: number, day: Date) {
+  function getReservationsForRouteAndDay(routeId: number, day: Date) {
     return (reservations || []).filter(r => {
-      if (r.motoId !== motoId) return false;
+      if (r.tourRouteId !== routeId) return false;
       try {
         return isSameDay(parseISO(r.date), day);
       } catch { return false; }
     });
   }
 
-  function getRouteForReservation(tourRouteId: number) {
-    return (routes || []).find(r => r.id === tourRouteId);
+  function getMotoForReservation(motoId: number) {
+    return (motos || []).find(m => m.id === motoId);
   }
 
   const goToday = () => setAnchorDate(new Date());
@@ -67,7 +67,7 @@ export default function CalendarPage() {
   const goPrevWeek = () => setAnchorDate(d => subWeeks(d, 1));
   const goNextWeek = () => setAnchorDate(d => addWeeks(d, 1));
 
-  const isLoading = loadingRes || loadingMotos;
+  const isLoading = loadingRes || loadingRoutes;
 
   return (
     <div className="flex flex-col h-full">
@@ -86,7 +86,7 @@ export default function CalendarPage() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
           <input
             type="text"
-            placeholder="Buscar moto..."
+            placeholder="Buscar ruta..."
             value={search}
             onChange={e => setSearch(e.target.value)}
             className="pl-8 pr-3 py-1.5 text-sm bg-muted/50 border border-border rounded-lg w-48 outline-none focus:ring-2 focus:ring-primary/20"
@@ -152,7 +152,7 @@ export default function CalendarPage() {
               className="shrink-0 flex items-end px-4 pb-2 border-r border-border bg-background"
               style={{ width: 160 }}
             >
-              <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Moto</span>
+              <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Ruta</span>
             </div>
 
             {days.map((day) => {
@@ -207,20 +207,20 @@ export default function CalendarPage() {
             </div>
           )}
 
-          {/* Moto rows */}
-          {!isLoading && filteredMotos.length === 0 && (
+          {/* Route rows */}
+          {!isLoading && filteredRoutes.length === 0 && (
             <div className="flex flex-col items-center justify-center py-20 text-muted-foreground text-sm gap-2">
-              <BikeIcon className="w-8 h-8 opacity-30" />
-              No hay motos registradas. <Link href="/motos"><span className="text-primary underline cursor-pointer">Agregar motos</span></Link>
+              <Map className="w-8 h-8 opacity-30" />
+              No hay rutas registradas. <Link href="/routes"><span className="text-primary underline cursor-pointer">Agregar rutas</span></Link>
             </div>
           )}
 
-          {!isLoading && filteredMotos.map((moto, motoIndex) => (
+          {!isLoading && filteredRoutes.map((route, routeIndex) => (
             <div
-              key={moto.id}
+              key={route.id}
               className={cn(
                 "flex border-b border-border",
-                motoIndex % 2 === 0 ? "bg-background" : "bg-muted/20"
+                routeIndex % 2 === 0 ? "bg-background" : "bg-muted/20"
               )}
             >
               {/* Row label */}
@@ -228,29 +228,27 @@ export default function CalendarPage() {
                 className="shrink-0 flex flex-col justify-center px-4 border-r border-border sticky left-0 z-10"
                 style={{
                   width: 160,
-                  backgroundColor: motoIndex % 2 === 0 ? "var(--color-background)" : undefined,
+                  backgroundColor: routeIndex % 2 === 0 ? "var(--color-background)" : undefined,
                   minHeight: 64
                 }}
               >
-                <div className="flex items-center gap-2">
-                  <div className={cn(
-                    "w-2 h-2 rounded-full shrink-0",
-                    moto.status === "available" ? "bg-emerald-500" : 
-                    moto.status === "maintenance" ? "bg-amber-400" : "bg-gray-400"
-                  )} />
-                  <div>
-                    <div className="font-semibold text-sm text-foreground leading-tight">{moto.name}</div>
-                    <div className="text-[11px] text-muted-foreground">{moto.brand} {moto.model}</div>
-                    {moto.plate && moto.plate !== "NO TIENE" && (
-                      <div className="text-[10px] text-muted-foreground/70">{moto.plate}</div>
-                    )}
+                <div>
+                  <div className="font-semibold text-sm text-foreground leading-tight">{route.name}</div>
+                  <div className="text-[11px] text-muted-foreground">
+                    {Math.floor(route.durationMinutes / 60)}h {route.durationMinutes % 60 > 0 ? `${route.durationMinutes % 60}min` : ""}
+                    {route.difficulty && <span className="ml-1 capitalize">· {route.difficulty}</span>}
                   </div>
+                  {route.basePrice && (
+                    <div className="text-[10px] text-primary/70 font-medium">
+                      ${route.basePrice.toLocaleString()}
+                    </div>
+                  )}
                 </div>
               </div>
 
               {/* Day cells */}
               {days.map((day) => {
-                const cellReservations = getReservationsForMotoAndDay(moto.id, day);
+                const cellReservations = getReservationsForRouteAndDay(route.id, day);
                 const todayDay = isToday(day);
 
                 return (
@@ -263,7 +261,7 @@ export default function CalendarPage() {
                     style={{ width: 80, minHeight: 64 }}
                   >
                     {cellReservations.map(res => {
-                      const route = res.tourRouteId ? getRouteForReservation(res.tourRouteId) : null;
+                      const moto = res.motoId ? getMotoForReservation(res.motoId) : null;
                       const colorClass = STATUS_COLORS[res.status] || "bg-gray-400 text-white";
                       return (
                         <button
@@ -273,11 +271,11 @@ export default function CalendarPage() {
                             "w-full text-left rounded px-1.5 py-1 text-[10px] font-semibold leading-tight transition-opacity hover:opacity-80",
                             colorClass
                           )}
-                          title={`${res.clientName} — ${res.startTime} ${route ? route.name : ""}`}
+                          title={`${res.clientName} — ${res.startTime}${moto ? ` · ${moto.name}` : ""}`}
                         >
                           <div className="truncate font-bold">{res.clientName.split(" ")[0]}</div>
                           <div className="truncate opacity-90">{res.startTime}</div>
-                          {route && <div className="truncate opacity-80 text-[9px]">{route.name}</div>}
+                          {moto && <div className="truncate opacity-80 text-[9px]">{moto.name}</div>}
                         </button>
                       );
                     })}
@@ -305,13 +303,6 @@ export default function CalendarPage() {
   );
 }
 
-function BikeIcon({ className }: { className?: string }) {
-  return (
-    <svg className={className} fill="none" stroke="currentColor" strokeWidth={1.5} viewBox="0 0 24 24">
-      <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
-    </svg>
-  );
-}
 
 function AnimatePresencePanel({ reservation, onClose, routes, motos }: any) {
   if (!reservation) return null;
