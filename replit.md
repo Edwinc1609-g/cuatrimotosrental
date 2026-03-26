@@ -101,6 +101,8 @@ Multi-tenant ATV/quad bike tour management system. Supports multiple companies w
 - **Companies & Users**: `companies` and `users` tables; roles: admin, guide, staff; admin created on register
 - **User Management**: Full CRUD for company users via `/users` page; role assignment; activate/deactivate
 - **Guide Assignment**: Reservations can have a guide assigned; shown in table and detail panel; "Guía no seleccionado" when none
+- **Reservation Passengers**: `reservation_passengers` table; full CRUD via `/api/reservations/:id/passengers`; UI in detail panel with add/remove form for health insurance purposes; "Titular de la Reserva" label for the main client
+- **Dashboard**: Recharts AreaChart (income vs expenses 7d/30d toggle), 4 KPI cards with trend vs previous month, powered by `/api/dashboard/stats`
 - **Cash Register**: Open/close with 2-step close modal (balance per payment method + discrepancy summary)
 - **Calendar**: LobbyPMS-style reservation panel
 - **Modules**: Routes, Motos, Reservations, Alliances, Maintenance, Payment Methods, Business Settings, Users

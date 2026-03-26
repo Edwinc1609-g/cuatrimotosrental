@@ -8,8 +8,8 @@ import {
   useListAlliances
 } from "@workspace/api-client-react";
 import type { Reservation } from "@workspace/api-client-react";
-import { Plus, Search, Ticket, Calendar as CalIcon, Clock, ChevronRight, Wallet, Map as MapIcon, Trash2, Compass } from "lucide-react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Plus, Search, Ticket, Calendar as CalIcon, Clock, ChevronRight, Wallet, Map as MapIcon, Trash2, Compass, UserPlus, Users, X, ShieldCheck } from "lucide-react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { authFetch } from "@/lib/auth-fetch";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -21,12 +21,31 @@ import { toast } from "@/hooks/use-toast";
 import { motion, AnimatePresence } from "framer-motion";
 
 type CompanyUser = { id: number; name: string; role: string; active: boolean };
+type Passenger = {
+  id: number;
+  reservationId: number;
+  name: string;
+  documentType: string;
+  documentNumber: string | null;
+  birthDate: string | null;
+  phone: string | null;
+  emergencyContact: string | null;
+  emergencyPhone: string | null;
+};
 
 function useCompanyUsers() {
   const base = (import.meta.env.BASE_URL ?? "").replace(/\/$/, "");
   return useQuery<CompanyUser[]>({
     queryKey: ["/api/users"],
     queryFn: () => authFetch(`${base}/api/users`).then(r => r.json()),
+  });
+}
+
+function usePassengers(reservationId: number) {
+  return useQuery<Passenger[]>({
+    queryKey: ["/api/reservations", reservationId, "passengers"],
+    queryFn: () => authFetch(`/api/reservations/${reservationId}/passengers`),
+    enabled: !!reservationId,
   });
 }
 
@@ -166,8 +185,33 @@ export default function ReservationsPage() {
 function ResDetailPanel({ res, onClose, onDelete }: { res: Reservation, onClose: () => void, onDelete: () => void }) {
   const queryClient = useQueryClient();
   const { data: users } = useCompanyUsers();
+  const { data: passengers, isLoading: loadingPassengers } = usePassengers(res.id);
   const guides = users?.filter(u => u.active) ?? [];
   const [assigningGuide, setAssigningGuide] = useState(false);
+  const [showAddPassenger, setShowAddPassenger] = useState(false);
+
+  const addPassengerMut = useMutation({
+    mutationFn: (data: any) => authFetch(`/api/reservations/${res.id}/passengers`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/reservations", res.id, "passengers"] });
+      setShowAddPassenger(false);
+      toast({ title: "Pasajero agregado" });
+    },
+    onError: (e: any) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+  });
+
+  const removePassengerMut = useMutation({
+    mutationFn: (pid: number) => authFetch(`/api/reservations/${res.id}/passengers/${pid}`, { method: "DELETE" }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/reservations", res.id, "passengers"] });
+      toast({ title: "Pasajero eliminado" });
+    },
+    onError: (e: any) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+  });
+
 
   const updateMut = useUpdateReservation({
     mutation: {
@@ -303,6 +347,56 @@ function ResDetailPanel({ res, onClose, onDelete }: { res: Reservation, onClose:
               <p className="text-sm bg-muted/50 p-3 rounded-lg">{res.notes}</p>
             </section>
           )}
+
+          {/* Passengers section */}
+          <section>
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-sm uppercase tracking-wider text-muted-foreground font-bold flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-blue-500" /> Pasajeros / Seguro
+              </h3>
+              <span className="bg-muted text-muted-foreground text-xs px-2 py-0.5 rounded-full font-medium">
+                {passengers?.length || 0} registrado{(passengers?.length || 0) !== 1 ? "s" : ""}
+              </span>
+            </div>
+
+            {loadingPassengers ? (
+              <div className="text-xs text-muted-foreground p-3">Cargando...</div>
+            ) : (
+              <div className="space-y-2">
+                {passengers?.map(p => (
+                  <div key={p.id} className="bg-muted/30 rounded-xl p-3 flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-sm text-foreground">{p.name}</p>
+                      {p.documentNumber && (
+                        <p className="text-xs text-muted-foreground">{p.documentType === "cedula" ? "Cédula" : "Pasaporte"}: {p.documentNumber}</p>
+                      )}
+                      {p.birthDate && <p className="text-xs text-muted-foreground">Nacimiento: {p.birthDate}</p>}
+                      {p.emergencyContact && (
+                        <p className="text-xs text-muted-foreground">🚨 {p.emergencyContact}{p.emergencyPhone ? ` · ${p.emergencyPhone}` : ""}</p>
+                      )}
+                    </div>
+                    <button onClick={() => { if (confirm(`¿Eliminar a ${p.name}?`)) removePassengerMut.mutate(p.id); }}
+                      className="p-1.5 rounded-lg hover:bg-rose-50 text-muted-foreground hover:text-rose-500 transition-colors shrink-0">
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {showAddPassenger ? (
+              <PassengerForm
+                onSubmit={data => addPassengerMut.mutate(data)}
+                onCancel={() => setShowAddPassenger(false)}
+                isPending={addPassengerMut.isPending}
+              />
+            ) : (
+              <button onClick={() => setShowAddPassenger(true)}
+                className="mt-3 w-full py-2 border-2 border-dashed border-border rounded-xl text-sm text-muted-foreground hover:border-primary hover:text-primary transition-colors flex items-center justify-center gap-2">
+                <UserPlus className="w-4 h-4" /> Agregar pasajero
+              </button>
+            )}
+          </section>
         </div>
 
         <div className="p-4 border-t border-border bg-muted/20 flex flex-col gap-2">
@@ -422,14 +516,17 @@ function ResFormPanel({ onClose }: { onClose: () => void }) {
           <div className="space-y-4">
             <h3 className="font-semibold text-primary flex items-center gap-2"><Ticket className="w-4 h-4"/> Datos del Cliente</h3>
             <div className="space-y-1.5">
-              <label className="text-sm font-semibold">Nombre Completo</label>
-              <input {...register("clientName")} className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none" />
+              <label className="text-sm font-semibold">Titular de la Reserva <span className="text-muted-foreground font-normal">(responsable del grupo)</span></label>
+              <input {...register("clientName")} placeholder="Nombre completo del titular" className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none" />
               {errors.clientName && <span className="text-xs text-rose-500">{(errors.clientName as any).message}</span>}
             </div>
             <div className="space-y-1.5">
-              <label className="text-sm font-semibold">Teléfono</label>
+              <label className="text-sm font-semibold">Teléfono del Titular</label>
               <input {...register("clientPhone")} className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none" />
             </div>
+            <p className="text-xs text-muted-foreground bg-blue-50 border border-blue-100 rounded-lg p-2.5">
+              Los datos de cada pasajero (para seguro de salud) se agregan después de crear la reserva.
+            </p>
           </div>
 
           <div className="space-y-4 border-t border-border pt-6">
@@ -544,5 +641,52 @@ function ResFormPanel({ onClose }: { onClose: () => void }) {
         </form>
       </motion.div>
     </>
+  );
+}
+
+function PassengerForm({ onSubmit, onCancel, isPending }: { onSubmit: (data: any) => void; onCancel: () => void; isPending: boolean }) {
+  const [form, setForm] = useState({
+    name: "", documentType: "cedula", documentNumber: "", birthDate: "",
+    phone: "", emergencyContact: "", emergencyPhone: ""
+  });
+  const set = (key: string, value: string) => setForm(f => ({ ...f, [key]: value }));
+
+  return (
+    <div className="mt-3 bg-blue-50 border border-blue-200 rounded-xl p-4 space-y-3">
+      <p className="text-sm font-semibold text-blue-800 flex items-center gap-2"><ShieldCheck className="w-4 h-4"/>Datos del Pasajero</p>
+      <div className="space-y-2">
+        <input value={form.name} onChange={e => set("name", e.target.value)} placeholder="Nombre completo *" className="w-full px-3 py-2 bg-background border border-border rounded-lg text-sm focus:ring-2 focus:ring-blue-200 outline-none" />
+        <div className="grid grid-cols-2 gap-2">
+          <select value={form.documentType} onChange={e => set("documentType", e.target.value)} className="w-full px-3 py-2 bg-background border border-border rounded-lg text-sm outline-none">
+            <option value="cedula">Cédula</option>
+            <option value="passport">Pasaporte</option>
+            <option value="otro">Otro</option>
+          </select>
+          <input value={form.documentNumber} onChange={e => set("documentNumber", e.target.value)} placeholder="Número documento" className="w-full px-3 py-2 bg-background border border-border rounded-lg text-sm outline-none" />
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <label className="text-xs text-muted-foreground">Fecha de Nacimiento</label>
+            <input type="date" value={form.birthDate} onChange={e => set("birthDate", e.target.value)} className="w-full px-3 py-2 bg-background border border-border rounded-lg text-sm outline-none mt-0.5" />
+          </div>
+          <div>
+            <label className="text-xs text-muted-foreground">Teléfono</label>
+            <input value={form.phone} onChange={e => set("phone", e.target.value)} placeholder="Cel. pasajero" className="w-full px-3 py-2 bg-background border border-border rounded-lg text-sm outline-none mt-0.5" />
+          </div>
+        </div>
+        <input value={form.emergencyContact} onChange={e => set("emergencyContact", e.target.value)} placeholder="Contacto de emergencia (nombre)" className="w-full px-3 py-2 bg-background border border-border rounded-lg text-sm outline-none" />
+        <input value={form.emergencyPhone} onChange={e => set("emergencyPhone", e.target.value)} placeholder="Teléfono de emergencia" className="w-full px-3 py-2 bg-background border border-border rounded-lg text-sm outline-none" />
+      </div>
+      <div className="flex gap-2 pt-1">
+        <button onClick={onCancel} className="flex-1 py-2 border border-border rounded-lg text-sm text-muted-foreground hover:bg-muted">Cancelar</button>
+        <button
+          onClick={() => { if (form.name.trim()) onSubmit(form); }}
+          disabled={isPending || !form.name.trim()}
+          className="flex-1 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 disabled:opacity-50"
+        >
+          {isPending ? "Guardando..." : "Agregar"}
+        </button>
+      </div>
+    </div>
   );
 }

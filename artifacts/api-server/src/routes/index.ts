@@ -10,6 +10,8 @@ import maintenanceRouter from "./maintenance";
 import paymentMethodsRouter from "./paymentMethods";
 import businessSettingsRouter from "./businessSettings";
 import usersRouter from "./users";
+import passengersRouter from "./passengers";
+import dashboardRouter from "./dashboard";
 
 const router: IRouter = Router();
 
@@ -24,5 +26,7 @@ router.use(maintenanceRouter);
 router.use(paymentMethodsRouter);
 router.use(businessSettingsRouter);
 router.use(usersRouter);
+router.use(passengersRouter);
+router.use(dashboardRouter);
 
 export default router;
