@@ -11,6 +11,7 @@ import {
   ArrowLeft, Receipt, StickyNote, Info, Bike as BikeIcon, Clock, Users, Calendar as CalIcon, XCircle
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { authFetch } from "@/lib/auth-fetch";
 import { Link } from "wouter";
 import { AnimatePresence, motion } from "framer-motion";
 import { PaymentModal } from "@/components/ui/payment-modal";
@@ -355,9 +356,8 @@ function AnimatePresencePanel({ reservation: initRes, onClose, routes, motos, on
   useEffect(() => {
     if (activeTab === "payments" && reservation?.id) {
       setLoadingPayments(true);
-      fetch(`${BASE}/api/reservations/${reservation.id}/payments`)
-        .then(r => r.json())
-        .then(setPayments)
+      authFetch(`/api/reservations/${reservation.id}/payments`)
+        .then((data: any) => setPayments(Array.isArray(data) ? data : []))
         .finally(() => setLoadingPayments(false));
     }
   }, [activeTab, reservation?.id]);
