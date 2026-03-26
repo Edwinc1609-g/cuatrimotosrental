@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db, reservationsTable, tourRoutesTable, motosTable, alliancesTable } from "@workspace/db";
-import { eq, and, gte, lte, sql } from "drizzle-orm";
+import { eq, and, gte, lte, sql, ne } from "drizzle-orm";
 
 const router = Router();
 
@@ -64,7 +64,23 @@ router.post("/reservations", async (req, res) => {
     if (!route) return res.status(400).json({ error: "Route not found" });
     
     const endTime = addMinutes(startTime, route.durationMinutes);
-    
+
+    // ── Conflict check: reject if moto is already booked in this window ──
+    if (motoId) {
+      const conflicts = await db.select({ id: reservationsTable.id })
+        .from(reservationsTable)
+        .where(and(
+          eq(reservationsTable.motoId, motoId),
+          eq(reservationsTable.date, date),
+          ne(reservationsTable.status, "cancelled"),
+          sql`${reservationsTable.startTime} < ${endTime}`,
+          sql`${reservationsTable.endTime} > ${startTime}`,
+        ));
+      if (conflicts.length > 0) {
+        return res.status(409).json({ error: "Esta moto ya tiene una reserva en ese horario. Por favor elige otra moto u otro horario." });
+      }
+    }
+
     let commissionAmount = 0;
     let allianceData;
     if (allianceId) {

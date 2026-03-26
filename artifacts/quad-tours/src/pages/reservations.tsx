@@ -1,15 +1,14 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { 
   useListReservations, 
   useCreateReservation, 
   useUpdateReservation, 
   useDeleteReservation,
   useListTourRoutes,
-  useListMotos,
   useListAlliances
 } from "@workspace/api-client-react";
 import type { Reservation } from "@workspace/api-client-react";
-import { Plus, Search, Ticket, Calendar as CalIcon, Clock, ChevronRight, Wallet, Map as MapIcon } from "lucide-react";
+import { Plus, Search, Ticket, Calendar as CalIcon, Clock, ChevronRight, Wallet, Map as MapIcon, Trash2 } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -289,8 +288,11 @@ const resSchema = z.object({
 function ResFormPanel({ onClose }: { onClose: () => void }) {
   const queryClient = useQueryClient();
   const { data: routes } = useListTourRoutes();
-  const { data: motos } = useListMotos();
   const { data: alliances } = useListAlliances();
+
+  // Availability state: null = not queried yet, loading = checking, array = results
+  const [motoAvailability, setMotoAvailability] = useState<any[] | null>(null);
+  const [availabilityLoading, setAvailabilityLoading] = useState(false);
 
   const { register, handleSubmit, watch, setValue, formState: { errors } } = useForm({
     resolver: zodResolver(resSchema),
@@ -303,15 +305,32 @@ function ResFormPanel({ onClose }: { onClose: () => void }) {
     }
   });
 
+  const watchDate = watch("date");
+  const watchStartTime = watch("startTime");
   const watchRouteId = watch("tourRouteId");
-  
+
+  // Fetch moto availability whenever date, time, or route changes
+  useEffect(() => {
+    const routeId = parseInt(watchRouteId);
+    const route = routes?.find(r => r.id === routeId);
+    if (!watchDate || !watchStartTime || !route) {
+      setMotoAvailability(null);
+      return;
+    }
+    setAvailabilityLoading(true);
+    const base = import.meta.env.BASE_URL?.replace(/\/$/, "") || "";
+    fetch(`${base}/api/motos/availability?date=${watchDate}&startTime=${watchStartTime}&durationMinutes=${route.durationMinutes}`)
+      .then(r => r.json())
+      .then(data => { setMotoAvailability(data); setAvailabilityLoading(false); })
+      .catch(() => { setMotoAvailability(null); setAvailabilityLoading(false); });
+  }, [watchDate, watchStartTime, watchRouteId, routes]);
+
   // Auto-update price when route changes
   const handleRouteChange = (e: any) => {
     const rId = parseInt(e.target.value);
     const route = routes?.find(r => r.id === rId);
-    if (route) {
-      setValue("totalPrice", route.priceBase);
-    }
+    if (route) setValue("totalPrice", route.priceBase);
+    setValue("motoId", ""); // reset moto when route changes
   };
 
   const createMut = useCreateReservation({
@@ -320,16 +339,17 @@ function ResFormPanel({ onClose }: { onClose: () => void }) {
         queryClient.invalidateQueries({ queryKey: ["/api/reservations"] });
         onClose();
         toast({ title: "Reserva creada exitosamente" });
+      },
+      onError: (err: any) => {
+        const msg = err?.response?.data?.error || err?.message || "Error al crear la reserva";
+        toast({ title: "Error", description: msg, variant: "destructive" });
       }
     }
   });
 
   const onSubmit = (data: any) => {
     createMut.mutate({ 
-      data: {
-        ...data,
-        allianceId: data.allianceId || undefined
-      }
+      data: { ...data, allianceId: data.allianceId || undefined }
     });
   };
 
@@ -371,13 +391,34 @@ function ResFormPanel({ onClose }: { onClose: () => void }) {
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-sm font-semibold">Moto</label>
-              <select {...register("motoId")} className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none">
-                <option value="">Asignar moto...</option>
-                {motos?.filter(m=>m.status === 'available').map(m => (
-                  <option key={m.id} value={m.id}>{m.name} - {m.plate}</option>
-                ))}
-              </select>
+              <label className="text-sm font-semibold flex items-center gap-2">
+                Moto
+                {availabilityLoading && <span className="text-xs text-muted-foreground animate-pulse">Verificando disponibilidad...</span>}
+                {motoAvailability && !availabilityLoading && (
+                  <span className="text-xs text-emerald-600">
+                    {motoAvailability.filter(m => m.available).length} disponibles
+                  </span>
+                )}
+              </label>
+              {!watchRouteId ? (
+                <div className="w-full px-3 py-2 bg-muted/40 border border-border rounded-xl text-sm text-muted-foreground">
+                  Selecciona primero una ruta y horario
+                </div>
+              ) : (
+                <select {...register("motoId")} className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none">
+                  <option value="">Asignar moto...</option>
+                  {(motoAvailability ?? []).map(m => {
+                    const label = [m.name, m.plate && m.plate !== "NO TIENE" ? m.plate : null].filter(Boolean).join(" · ");
+                    const busyLabel = m.busyReason === "reserved" ? "OCUPADA este horario" : m.busyReason === "maintenance" ? "En mantenimiento" : null;
+                    return (
+                      <option key={m.id} value={m.id} disabled={!m.available}>
+                        {m.available ? `✓ ${label}` : `✗ ${label}${busyLabel ? ` — ${busyLabel}` : ""}`}
+                      </option>
+                    );
+                  })}
+                </select>
+              )}
+              <p className="text-xs text-muted-foreground">Las motos ocupadas o en mantenimiento aparecen deshabilitadas</p>
             </div>
 
             <div className="grid grid-cols-2 gap-4">
