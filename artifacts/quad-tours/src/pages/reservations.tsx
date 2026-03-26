@@ -389,6 +389,7 @@ function ResDetailPanel({ res, onClose, onDelete }: { res: Reservation, onClose:
                 onSubmit={data => addPassengerMut.mutate(data)}
                 onCancel={() => setShowAddPassenger(false)}
                 isPending={addPassengerMut.isPending}
+                defaultValues={passengers?.length === 0 ? { name: res.clientName, phone: res.clientPhone ?? undefined } : undefined}
               />
             ) : (
               <button onClick={() => setShowAddPassenger(true)}
@@ -642,10 +643,10 @@ function ResFormPanel({ onClose }: { onClose: () => void }) {
   );
 }
 
-function PassengerForm({ onSubmit, onCancel, isPending }: { onSubmit: (data: any) => void; onCancel: () => void; isPending: boolean }) {
+function PassengerForm({ onSubmit, onCancel, isPending, defaultValues }: { onSubmit: (data: any) => void; onCancel: () => void; isPending: boolean; defaultValues?: { name?: string; phone?: string } }) {
   const [form, setForm] = useState({
-    name: "", documentType: "cedula", documentNumber: "", birthDate: "",
-    phone: "", emergencyContact: "", emergencyPhone: ""
+    name: defaultValues?.name || "", documentType: "cedula", documentNumber: "", birthDate: "",
+    phone: defaultValues?.phone || "", emergencyContact: "", emergencyPhone: ""
   });
   const set = (key: string, value: string) => setForm(f => ({ ...f, [key]: value }));
 

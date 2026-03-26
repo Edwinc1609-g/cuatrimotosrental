@@ -377,12 +377,21 @@ function AnimatePresencePanel({ reservation: initRes, onClose, routes, motos, on
       .then((data: any) => {
         const list = Array.isArray(data) ? data : [];
         setPassengers(list);
-        // Auto-open blank forms for each missing slot
+        // Auto-open forms for each missing slot; pre-fill slot 0 with titular data
         const total = reservation.numPassengers || 0;
         const missing = total - list.length;
         const forms: Record<number, any> = {};
         for (let i = 0; i < missing; i++) {
-          forms[i] = { name: "", documentType: "cedula", documentNumber: "", birthDate: "", phone: "", emergencyContact: "", emergencyPhone: "" };
+          const isFirstAndEmpty = i === 0 && list.length === 0;
+          forms[i] = {
+            name: isFirstAndEmpty ? (reservation.clientName || "") : "",
+            documentType: "cedula",
+            documentNumber: "",
+            birthDate: "",
+            phone: isFirstAndEmpty ? (reservation.clientPhone || "") : "",
+            emergencyContact: "",
+            emergencyPhone: "",
+          };
         }
         setPendingForms(forms);
       })
