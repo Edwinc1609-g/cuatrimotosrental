@@ -3,7 +3,7 @@ import { Link, useLocation } from "wouter";
 import { 
   LayoutDashboard, 
   CalendarDays, 
-  Map, 
+  Map as MapIcon,
   Bike, 
   Wallet, 
   Wrench, 
@@ -42,7 +42,7 @@ const sidebarIcons = [
   { href: "/calendar", icon: CalendarDays, label: "Calendario" },
   { href: "/reservations", icon: Ticket, label: "Reservas" },
   { href: "/motos", icon: Bike, label: "Motos" },
-  { href: "/routes", icon: Map, label: "Rutas" },
+  { href: "/routes", icon: MapIcon, label: "Rutas" },
   { href: "/alliances", icon: Building2, label: "Alianzas" },
   { href: "/maintenance", icon: Wrench, label: "Mantenimiento" },
   { href: "/reports", icon: BarChart3, label: "Reportes" },

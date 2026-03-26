@@ -7,7 +7,7 @@ import {
 import { es } from "date-fns/locale";
 import { 
   ChevronLeft, ChevronRight, ChevronFirst, ChevronLast,
-  CalendarDays, RefreshCw, Plus, Search, Map
+  CalendarDays, RefreshCw, Plus, Search, Map as MapIcon
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Link } from "wouter";
@@ -210,7 +210,7 @@ export default function CalendarPage() {
           {/* Route rows */}
           {!isLoading && filteredRoutes.length === 0 && (
             <div className="flex flex-col items-center justify-center py-20 text-muted-foreground text-sm gap-2">
-              <Map className="w-8 h-8 opacity-30" />
+              <MapIcon className="w-8 h-8 opacity-30" />
               No hay rutas registradas. <Link href="/routes"><span className="text-primary underline cursor-pointer">Agregar rutas</span></Link>
             </div>
           )}

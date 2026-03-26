@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useListTourRoutes, useCreateTourRoute, useUpdateTourRoute, useDeleteTourRoute } from "@workspace/api-client-react";
 import type { TourRoute } from "@workspace/api-client-react";
-import { Plus, Map, Edit, Trash2 } from "lucide-react";
+import { Plus, Map as MapIcon, Edit, Trash2 } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -87,7 +87,7 @@ export default function RoutesPage() {
             <div className="p-5 flex-1">
               <div className="flex justify-between items-start mb-4">
                 <div className="w-12 h-12 bg-primary/10 rounded-2xl flex items-center justify-center text-primary mb-2">
-                  <Map className="w-6 h-6" />
+                  <MapIcon className="w-6 h-6" />
                 </div>
                 <div className="flex gap-1">
                   <BadgeStatus status={route.difficulty} label={route.difficulty === 'easy' ? 'Fácil' : route.difficulty === 'medium' ? 'Media' : 'Difícil'} />
