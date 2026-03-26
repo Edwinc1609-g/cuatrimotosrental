@@ -19,6 +19,7 @@ import MaintenancePage from "@/pages/maintenance";
 import PaymentMethodsPage from "@/pages/payment-methods";
 import SettingsPage from "@/pages/settings";
 import UsersPage from "@/pages/users";
+import ClientsPage from "@/pages/clients";
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient({
@@ -72,6 +73,7 @@ function AppRouter() {
                 <Route path="/payment-methods" component={PaymentMethodsPage} />
                 <Route path="/settings" component={SettingsPage} />
                 <Route path="/users" component={UsersPage} />
+                <Route path="/clients" component={ClientsPage} />
                 <Route component={NotFound} />
               </Switch>
             </AppLayout>

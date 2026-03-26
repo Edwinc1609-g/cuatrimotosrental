@@ -10,3 +10,4 @@ export * from "./maintenance";
 export * from "./paymentMethods";
 export * from "./businessSettings";
 export * from "./reservationPassengers";
+export * from "./clients";

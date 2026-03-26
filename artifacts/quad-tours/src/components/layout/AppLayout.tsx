@@ -27,7 +27,8 @@ import {
   ClipboardList,
   Home,
   CreditCard,
-  Users
+  Users,
+  ContactRound,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
@@ -53,6 +54,7 @@ const sidebarIcons = [
   { href: "/reports", icon: BarChart3, label: "Reportes" },
   { href: "/cash", icon: Wallet, label: "Caja" },
   { href: "/payment-methods", icon: CreditCard, label: "Medios de Pago" },
+  { href: "/clients", icon: ContactRound, label: "Clientes" },
   { href: "/users", icon: Users, label: "Usuarios" },
 ];
 

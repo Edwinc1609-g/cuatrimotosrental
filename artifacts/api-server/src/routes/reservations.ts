@@ -3,6 +3,7 @@ import { db, reservationsTable, tourRoutesTable, motosTable, alliancesTable, cas
 import { usersTable } from "@workspace/db/schema";
 import { eq, and, gte, lte, sql, ne } from "drizzle-orm";
 import { requireAuth } from "../middleware/auth";
+import { upsertClient } from "./clients";
 
 const router = Router();
 
@@ -111,6 +112,9 @@ router.post("/reservations", requireAuth, async (req, res) => {
     const [moto] = motoId
       ? await db.select().from(motosTable).where(and(eq(motosTable.id, motoId), eq(motosTable.companyId, cid)))
       : [undefined];
+
+    // Auto-register titular as client (fire & forget)
+    upsertClient(cid, { name: clientName, phone: clientPhone, email: clientEmail }).catch(() => {});
 
     res.status(201).json(formatReservation(row, route, moto, allianceData, guideData));
   } catch (err) { req.log.error(err); res.status(500).json({ error: "Internal server error" }); }

@@ -12,6 +12,7 @@ import businessSettingsRouter from "./businessSettings";
 import usersRouter from "./users";
 import passengersRouter from "./passengers";
 import dashboardRouter from "./dashboard";
+import clientsRouter from "./clients";
 
 const router: IRouter = Router();
 
@@ -28,5 +29,6 @@ router.use(businessSettingsRouter);
 router.use(usersRouter);
 router.use(passengersRouter);
 router.use(dashboardRouter);
+router.use(clientsRouter);
 
 export default router;

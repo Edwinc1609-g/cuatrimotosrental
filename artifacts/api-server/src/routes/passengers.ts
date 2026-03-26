@@ -3,6 +3,7 @@ import { db } from "@workspace/db";
 import { reservationPassengersTable, reservationsTable } from "@workspace/db/schema";
 import { eq, and } from "drizzle-orm";
 import { requireAuth } from "../middleware/auth";
+import { upsertClient } from "./clients";
 
 const router = Router();
 
@@ -49,6 +50,15 @@ router.post("/reservations/:id/passengers", requireAuth, async (req, res) => {
       emergencyContact: emergencyContact || null,
       emergencyPhone: emergencyPhone || null,
     }).returning();
+
+    // Auto-register passenger as client (dedup by documentNumber → phone)
+    const [res2] = await db.select({ companyId: reservationsTable.companyId })
+      .from(reservationsTable).where(eq(reservationsTable.id, rid));
+    if (res2) {
+      upsertClient(res2.companyId, {
+        name, phone, email: null, documentType, documentNumber, birthDate, emergencyContact, emergencyPhone,
+      }).catch(() => {});
+    }
 
     res.status(201).json(passenger);
   } catch (err) {
