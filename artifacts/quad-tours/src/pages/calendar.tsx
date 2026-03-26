@@ -9,7 +9,7 @@ import {
   ChevronLeft, ChevronRight, ChevronFirst, ChevronLast,
   CalendarDays, RefreshCw, Plus, Search, Map as MapIcon,
   ArrowLeft, Receipt, StickyNote, Info, Bike as BikeIcon, Clock, Users, Calendar as CalIcon, XCircle,
-  ShieldCheck, UserPlus, X, CheckCircle2
+  ShieldCheck, UserPlus, X, CheckCircle2, Building2
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { authFetch } from "@/lib/auth-fetch";
@@ -297,6 +297,8 @@ export default function CalendarPage() {
                     {cellReservations.map(res => {
                       const moto = res.motoId ? getMotoForReservation(res.motoId) : null;
                       const { bg, cancelled } = getPaymentColor(res, paymentColors);
+                      const alliance = (res as any).alliance;
+                      const commission = (res as any).commissionAmount ?? (alliance ? res.totalPrice * (alliance.commissionPercent / 100) : 0);
                       return (
                         <button
                           key={res.id}
@@ -306,11 +308,17 @@ export default function CalendarPage() {
                             cancelled && "line-through opacity-60"
                           )}
                           style={{ backgroundColor: bg }}
-                          title={`${res.clientName} — ${res.startTime}${moto ? ` · ${moto.name}` : ""}`}
+                          title={`${res.clientName} — ${res.startTime}${moto ? ` · ${moto.name}` : ""}${alliance ? ` · 🏨 ${alliance.name} (comisión: ${formatCurrency(commission)})` : ""}`}
                         >
                           <div className="truncate font-bold">{res.clientName.split(" ")[0]}</div>
                           <div className="truncate opacity-90">{res.startTime}</div>
                           {moto && <div className="truncate opacity-80 text-[9px]">{moto.name}</div>}
+                          {alliance && (
+                            <div className="flex items-center gap-0.5 mt-0.5 text-[9px] opacity-95 bg-black/20 rounded px-0.5">
+                              <Building2 className="w-2 h-2 shrink-0" />
+                              <span className="truncate font-bold">{formatCurrency(commission)}</span>
+                            </div>
+                          )}
                         </button>
                       );
                     })}
