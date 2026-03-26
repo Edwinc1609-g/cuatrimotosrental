@@ -9,7 +9,7 @@ import {
   useListAlliances
 } from "@workspace/api-client-react";
 import type { Reservation } from "@workspace/api-client-react";
-import { Plus, Search, Ticket, Calendar as CalIcon, Clock, ChevronRight, Wallet } from "lucide-react";
+import { Plus, Search, Ticket, Calendar as CalIcon, Clock, ChevronRight, Wallet, Map as MapIcon } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -194,7 +194,7 @@ function ResDetailPanel({ res, onClose, onDelete }: { res: Reservation, onClose:
             <h3 className="text-sm uppercase tracking-wider text-muted-foreground font-bold mb-4">Detalles del Tour</h3>
             <div className="grid gap-4">
               <div className="bg-muted/30 rounded-xl p-4 flex items-center gap-4">
-                <Map className="w-8 h-8 text-primary" />
+                <MapIcon className="w-8 h-8 text-primary" />
                 <div>
                   <p className="text-sm text-muted-foreground">Ruta</p>
                   <p className="font-bold">{res.tourRoute?.name}</p>
@@ -357,7 +357,7 @@ function ResFormPanel({ onClose }: { onClose: () => void }) {
           </div>
 
           <div className="space-y-4 border-t border-border pt-6">
-            <h3 className="font-semibold text-primary flex items-center gap-2"><Map className="w-4 h-4"/> Tour y Asignación</h3>
+            <h3 className="font-semibold text-primary flex items-center gap-2"><MapIcon className="w-4 h-4"/> Tour y Asignación</h3>
             
             <div className="space-y-1.5">
               <label className="text-sm font-semibold">Ruta</label>
