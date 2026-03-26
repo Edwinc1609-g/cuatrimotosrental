@@ -1,0 +1,20 @@
+packages:
+  "date-fns": "For comprehensive date manipulation in the calendar and reports"
+  "recharts": "For rendering beautiful analytics charts in the reports module"
+  "react-hook-form": "For robust form state management"
+  "@hookform/resolvers": "For Zod validation integration with react-hook-form"
+  "zod": "For strict schema validation on all forms"
+  "framer-motion": "For page transitions, smooth modal animations, and slide-out panels"
+  "clsx": "For conditional class name joining"
+  "tailwind-merge": "For merging tailwind classes safely"
+  "lucide-react": "For beautiful consistent iconography"
+
+images:
+  - path: "artifacts/quad-tours/public/images/dashboard-hero.png"
+    description: "An elegant, subtle abstract background with topographic map lines and soft teal and slate gradients, perfect for a subtle dashboard header."
+    aspect_ratio: "16:9"
+
+notes:
+  - Expects backend API on /api via @workspace/api-client-react generated hooks
+  - Currency is displayed in COP
+  - Forms strictly validate inputs via Zod before sending to Tanstack Query mutations

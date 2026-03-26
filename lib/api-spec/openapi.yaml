@@ -1,22 +1,33 @@
 openapi: 3.1.0
 info:
-  # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: QuadTours - Sistema de Gestión de Tours en Cuatrimotos
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: routes
+    description: Tour routes management
+  - name: motos
+    description: Quad bikes management
+  - name: reservations
+    description: Tour reservations
+  - name: alliances
+    description: Hotel and agency alliances
+  - name: cash
+    description: Cash register management
+  - name: maintenance
+    description: Moto maintenance records
+
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,6 +35,622 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  # ─── ROUTES ───────────────────────────────────────────────────────────────
+  /tour-routes:
+    get:
+      operationId: listTourRoutes
+      tags: [routes]
+      summary: List all tour routes
+      responses:
+        "200":
+          description: List of routes
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TourRoute"
+    post:
+      operationId: createTourRoute
+      tags: [routes]
+      summary: Create a tour route
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTourRouteRequest"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TourRoute"
+
+  /tour-routes/{id}:
+    get:
+      operationId: getTourRoute
+      tags: [routes]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Tour route
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TourRoute"
+    put:
+      operationId: updateTourRoute
+      tags: [routes]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTourRouteRequest"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TourRoute"
+    delete:
+      operationId: deleteTourRoute
+      tags: [routes]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  # ─── MOTOS ────────────────────────────────────────────────────────────────
+  /motos:
+    get:
+      operationId: listMotos
+      tags: [motos]
+      summary: List all motos
+      parameters:
+        - name: date
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: startTime
+          in: query
+          schema:
+            type: string
+        - name: endTime
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of motos
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Moto"
+    post:
+      operationId: createMoto
+      tags: [motos]
+      summary: Create a moto
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateMotoRequest"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Moto"
+
+  /motos/{id}:
+    get:
+      operationId: getMoto
+      tags: [motos]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Moto
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Moto"
+    put:
+      operationId: updateMoto
+      tags: [motos]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateMotoRequest"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Moto"
+    delete:
+      operationId: deleteMoto
+      tags: [motos]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  # ─── ALLIANCES ────────────────────────────────────────────────────────────
+  /alliances:
+    get:
+      operationId: listAlliances
+      tags: [alliances]
+      summary: List all alliances
+      responses:
+        "200":
+          description: List of alliances
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Alliance"
+    post:
+      operationId: createAlliance
+      tags: [alliances]
+      summary: Create an alliance
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAllianceRequest"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Alliance"
+
+  /alliances/{id}:
+    put:
+      operationId: updateAlliance
+      tags: [alliances]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAllianceRequest"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Alliance"
+    delete:
+      operationId: deleteAlliance
+      tags: [alliances]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  # ─── RESERVATIONS ─────────────────────────────────────────────────────────
+  /reservations:
+    get:
+      operationId: listReservations
+      tags: [reservations]
+      summary: List reservations
+      parameters:
+        - name: startDate
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: endDate
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending, confirmed, completed, cancelled]
+      responses:
+        "200":
+          description: List of reservations
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Reservation"
+    post:
+      operationId: createReservation
+      tags: [reservations]
+      summary: Create a reservation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateReservationRequest"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Reservation"
+
+  /reservations/{id}:
+    get:
+      operationId: getReservation
+      tags: [reservations]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Reservation detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Reservation"
+    put:
+      operationId: updateReservation
+      tags: [reservations]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateReservationRequest"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Reservation"
+    delete:
+      operationId: deleteReservation
+      tags: [reservations]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  # ─── CASH REGISTER ────────────────────────────────────────────────────────
+  /cash-sessions:
+    get:
+      operationId: listCashSessions
+      tags: [cash]
+      summary: List cash sessions
+      parameters:
+        - name: startDate
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: endDate
+          in: query
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: List of cash sessions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CashSession"
+    post:
+      operationId: openCashSession
+      tags: [cash]
+      summary: Open a new cash session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OpenCashSessionRequest"
+      responses:
+        "201":
+          description: Opened
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CashSession"
+
+  /cash-sessions/current:
+    get:
+      operationId: getCurrentCashSession
+      tags: [cash]
+      summary: Get the currently open cash session
+      responses:
+        "200":
+          description: Current session or null
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CashSession"
+
+  /cash-sessions/{id}/close:
+    post:
+      operationId: closeCashSession
+      tags: [cash]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CloseCashSessionRequest"
+      responses:
+        "200":
+          description: Closed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CashSession"
+
+  /cash-sessions/{id}:
+    get:
+      operationId: getCashSession
+      tags: [cash]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Cash session with transactions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CashSessionDetail"
+
+  /cash-transactions:
+    post:
+      operationId: createCashTransaction
+      tags: [cash]
+      summary: Create a cash transaction (income or expense)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCashTransactionRequest"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CashTransaction"
+
+  /cash-reports/daily:
+    get:
+      operationId: getDailyReport
+      tags: [cash]
+      summary: Daily cash report
+      parameters:
+        - name: date
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: Daily report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CashReport"
+
+  /cash-reports/weekly:
+    get:
+      operationId: getWeeklyReport
+      tags: [cash]
+      summary: Weekly cash report
+      parameters:
+        - name: startDate
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: Weekly report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CashReport"
+
+  /cash-reports/monthly:
+    get:
+      operationId: getMonthlyReport
+      tags: [cash]
+      summary: Monthly cash report
+      parameters:
+        - name: year
+          in: query
+          required: true
+          schema:
+            type: integer
+        - name: month
+          in: query
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Monthly report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CashReport"
+
+  # ─── MAINTENANCE ──────────────────────────────────────────────────────────
+  /maintenance:
+    get:
+      operationId: listMaintenanceRecords
+      tags: [maintenance]
+      summary: List maintenance records
+      parameters:
+        - name: motoId
+          in: query
+          schema:
+            type: integer
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending, in_progress, completed]
+      responses:
+        "200":
+          description: List of records
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MaintenanceRecord"
+    post:
+      operationId: createMaintenanceRecord
+      tags: [maintenance]
+      summary: Create maintenance record
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateMaintenanceRecordRequest"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MaintenanceRecord"
+
+  /maintenance/{id}:
+    put:
+      operationId: updateMaintenanceRecord
+      tags: [maintenance]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateMaintenanceRecordRequest"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MaintenanceRecord"
+    delete:
+      operationId: deleteMaintenanceRecord
+      tags: [maintenance]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
 components:
   schemas:
     HealthStatus:
@@ -31,6 +658,581 @@ components:
       properties:
         status:
           type: string
-      required:
-        - status
+      required: [status]
 
+    # ── Tour Route ────────────────────────────────────────────────────────────
+    TourRoute:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        description:
+          type: string
+        durationMinutes:
+          type: integer
+          description: Duration in minutes
+        priceBase:
+          type: number
+          format: float
+        difficulty:
+          type: string
+          enum: [easy, medium, hard]
+        maxPassengers:
+          type: integer
+        active:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required: [id, name, durationMinutes, priceBase, difficulty, maxPassengers, active, createdAt, updatedAt]
+
+    CreateTourRouteRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        durationMinutes:
+          type: integer
+        priceBase:
+          type: number
+          format: float
+        difficulty:
+          type: string
+          enum: [easy, medium, hard]
+        maxPassengers:
+          type: integer
+        active:
+          type: boolean
+      required: [name, durationMinutes, priceBase, difficulty, maxPassengers]
+
+    # ── Moto ──────────────────────────────────────────────────────────────────
+    Moto:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        plate:
+          type: string
+        brand:
+          type: string
+        model:
+          type: string
+        year:
+          type: integer
+        color:
+          type: string
+        status:
+          type: string
+          enum: [available, maintenance, retired]
+        available:
+          type: boolean
+          description: Computed availability for a given time window
+        notes:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, name, plate, brand, model, status, createdAt]
+
+    CreateMotoRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        plate:
+          type: string
+        brand:
+          type: string
+        model:
+          type: string
+        year:
+          type: integer
+        color:
+          type: string
+        status:
+          type: string
+          enum: [available, maintenance, retired]
+        notes:
+          type: string
+      required: [name, plate, brand, model]
+
+    # ── Alliance ──────────────────────────────────────────────────────────────
+    Alliance:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        type:
+          type: string
+          enum: [hotel, agency, other]
+        contactName:
+          type: string
+        contactEmail:
+          type: string
+        contactPhone:
+          type: string
+        commissionPercent:
+          type: number
+          format: float
+          description: Commission percentage (0-100)
+        active:
+          type: boolean
+        notes:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, name, type, commissionPercent, active, createdAt]
+
+    CreateAllianceRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        type:
+          type: string
+          enum: [hotel, agency, other]
+        contactName:
+          type: string
+        contactEmail:
+          type: string
+        contactPhone:
+          type: string
+        commissionPercent:
+          type: number
+          format: float
+        active:
+          type: boolean
+        notes:
+          type: string
+      required: [name, type, commissionPercent]
+
+    # ── Reservation ───────────────────────────────────────────────────────────
+    Reservation:
+      type: object
+      properties:
+        id:
+          type: integer
+        reservationCode:
+          type: string
+        clientName:
+          type: string
+        clientEmail:
+          type: string
+        clientPhone:
+          type: string
+        tourRouteId:
+          type: integer
+        tourRoute:
+          $ref: "#/components/schemas/TourRoute"
+        motoId:
+          type: integer
+        moto:
+          $ref: "#/components/schemas/Moto"
+        allianceId:
+          type: integer
+        alliance:
+          $ref: "#/components/schemas/Alliance"
+        date:
+          type: string
+          format: date
+        startTime:
+          type: string
+          description: "HH:MM format"
+        endTime:
+          type: string
+          description: "Computed: startTime + durationMinutes"
+        numPassengers:
+          type: integer
+        totalPrice:
+          type: number
+          format: float
+        paidAmount:
+          type: number
+          format: float
+        pendingAmount:
+          type: number
+          format: float
+          description: totalPrice - paidAmount
+        commissionAmount:
+          type: number
+          format: float
+          description: Commission amount if via alliance
+        status:
+          type: string
+          enum: [pending, confirmed, completed, cancelled]
+        notes:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required: [id, reservationCode, clientName, tourRouteId, motoId, date, startTime, numPassengers, totalPrice, paidAmount, pendingAmount, status, createdAt, updatedAt]
+
+    CreateReservationRequest:
+      type: object
+      properties:
+        clientName:
+          type: string
+        clientEmail:
+          type: string
+        clientPhone:
+          type: string
+        tourRouteId:
+          type: integer
+        motoId:
+          type: integer
+        allianceId:
+          type: integer
+        date:
+          type: string
+          format: date
+        startTime:
+          type: string
+        numPassengers:
+          type: integer
+        totalPrice:
+          type: number
+          format: float
+        paidAmount:
+          type: number
+          format: float
+        notes:
+          type: string
+      required: [clientName, tourRouteId, motoId, date, startTime, numPassengers, totalPrice, paidAmount]
+
+    UpdateReservationRequest:
+      type: object
+      properties:
+        clientName:
+          type: string
+        clientEmail:
+          type: string
+        clientPhone:
+          type: string
+        tourRouteId:
+          type: integer
+        motoId:
+          type: integer
+        allianceId:
+          type: integer
+        date:
+          type: string
+          format: date
+        startTime:
+          type: string
+        numPassengers:
+          type: integer
+        totalPrice:
+          type: number
+          format: float
+        paidAmount:
+          type: number
+          format: float
+        status:
+          type: string
+          enum: [pending, confirmed, completed, cancelled]
+        notes:
+          type: string
+
+    # ── Cash ──────────────────────────────────────────────────────────────────
+    CashSession:
+      type: object
+      properties:
+        id:
+          type: integer
+        openedAt:
+          type: string
+          format: date-time
+        closedAt:
+          type: string
+          format: date-time
+        openingBalance:
+          type: number
+          format: float
+        closingBalance:
+          type: number
+          format: float
+        totalIncome:
+          type: number
+          format: float
+        totalExpenses:
+          type: number
+          format: float
+        notes:
+          type: string
+        status:
+          type: string
+          enum: [open, closed]
+        openedBy:
+          type: string
+        closedBy:
+          type: string
+      required: [id, openedAt, openingBalance, totalIncome, totalExpenses, status]
+
+    CashSessionDetail:
+      allOf:
+        - $ref: "#/components/schemas/CashSession"
+        - type: object
+          properties:
+            transactions:
+              type: array
+              items:
+                $ref: "#/components/schemas/CashTransaction"
+
+    OpenCashSessionRequest:
+      type: object
+      properties:
+        openingBalance:
+          type: number
+          format: float
+        openedBy:
+          type: string
+        notes:
+          type: string
+      required: [openingBalance, openedBy]
+
+    CloseCashSessionRequest:
+      type: object
+      properties:
+        closingBalance:
+          type: number
+          format: float
+        closedBy:
+          type: string
+        notes:
+          type: string
+      required: [closingBalance, closedBy]
+
+    CashTransaction:
+      type: object
+      properties:
+        id:
+          type: integer
+        cashSessionId:
+          type: integer
+        type:
+          type: string
+          enum: [income, expense]
+        category:
+          type: string
+        description:
+          type: string
+        amount:
+          type: number
+          format: float
+        reservationId:
+          type: integer
+        allianceId:
+          type: integer
+        commissionAmount:
+          type: number
+          format: float
+        createdAt:
+          type: string
+          format: date-time
+        createdBy:
+          type: string
+      required: [id, cashSessionId, type, description, amount, createdAt]
+
+    CreateCashTransactionRequest:
+      type: object
+      properties:
+        cashSessionId:
+          type: integer
+        type:
+          type: string
+          enum: [income, expense]
+        category:
+          type: string
+        description:
+          type: string
+        amount:
+          type: number
+          format: float
+        reservationId:
+          type: integer
+        allianceId:
+          type: integer
+        createdBy:
+          type: string
+      required: [cashSessionId, type, description, amount]
+
+    CashReport:
+      type: object
+      properties:
+        period:
+          type: string
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        totalIncome:
+          type: number
+          format: float
+        totalExpenses:
+          type: number
+          format: float
+        netBalance:
+          type: number
+          format: float
+        totalDirectIncome:
+          type: number
+          format: float
+        totalAllianceIncome:
+          type: number
+          format: float
+        totalCommissions:
+          type: number
+          format: float
+        totalReservations:
+          type: integer
+        sessions:
+          type: array
+          items:
+            $ref: "#/components/schemas/CashSession"
+        transactions:
+          type: array
+          items:
+            $ref: "#/components/schemas/CashTransaction"
+        byAlliance:
+          type: array
+          items:
+            $ref: "#/components/schemas/AllianceReportItem"
+      required: [period, startDate, endDate, totalIncome, totalExpenses, netBalance, totalDirectIncome, totalAllianceIncome, totalCommissions, totalReservations]
+
+    AllianceReportItem:
+      type: object
+      properties:
+        allianceId:
+          type: integer
+        allianceName:
+          type: string
+        totalIncome:
+          type: number
+          format: float
+        commissionAmount:
+          type: number
+          format: float
+        numReservations:
+          type: integer
+      required: [allianceId, allianceName, totalIncome, commissionAmount, numReservations]
+
+    # ── Maintenance ───────────────────────────────────────────────────────────
+    MaintenanceRecord:
+      type: object
+      properties:
+        id:
+          type: integer
+        motoId:
+          type: integer
+        moto:
+          $ref: "#/components/schemas/Moto"
+        type:
+          type: string
+          enum: [preventive, corrective, inspection]
+        title:
+          type: string
+        description:
+          type: string
+        status:
+          type: string
+          enum: [pending, in_progress, completed]
+        priority:
+          type: string
+          enum: [low, medium, high, urgent]
+        cost:
+          type: number
+          format: float
+        scheduledDate:
+          type: string
+          format: date
+        completedDate:
+          type: string
+          format: date
+        technicianName:
+          type: string
+        notes:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required: [id, motoId, type, title, status, priority, createdAt, updatedAt]
+
+    CreateMaintenanceRecordRequest:
+      type: object
+      properties:
+        motoId:
+          type: integer
+        type:
+          type: string
+          enum: [preventive, corrective, inspection]
+        title:
+          type: string
+        description:
+          type: string
+        status:
+          type: string
+          enum: [pending, in_progress, completed]
+        priority:
+          type: string
+          enum: [low, medium, high, urgent]
+        cost:
+          type: number
+          format: float
+        scheduledDate:
+          type: string
+          format: date
+        technicianName:
+          type: string
+        notes:
+          type: string
+      required: [motoId, type, title, status, priority]
+
+    UpdateMaintenanceRecordRequest:
+      type: object
+      properties:
+        type:
+          type: string
+          enum: [preventive, corrective, inspection]
+        title:
+          type: string
+        description:
+          type: string
+        status:
+          type: string
+          enum: [pending, in_progress, completed]
+        priority:
+          type: string
+          enum: [low, medium, high, urgent]
+        cost:
+          type: number
+          format: float
+        scheduledDate:
+          type: string
+          format: date
+        completedDate:
+          type: string
+          format: date
+        technicianName:
+          type: string
+        notes:
+          type: string
