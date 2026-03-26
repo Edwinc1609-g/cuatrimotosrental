@@ -12,6 +12,9 @@ export interface BusinessSettings {
   email: string | null;
   website: string | null;
   logoUrl: string | null;
+  colorNoPago: string;
+  colorAnticipo: string;
+  colorPagado: string;
   updatedAt: string;
 }
 
@@ -19,6 +22,9 @@ const defaultSettings: BusinessSettings = {
   name: "QuadTours",
   legalName: null, nit: null, address: null, city: null,
   phone: null, email: null, website: null, logoUrl: null,
+  colorNoPago: "#ef4444",
+  colorAnticipo: "#f59e0b",
+  colorPagado: "#22c55e",
   updatedAt: new Date().toISOString(),
 };
 

@@ -19,21 +19,31 @@ import { PaymentModal } from "@/components/ui/payment-modal";
 import { formatCurrency } from "@/lib/utils";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/hooks/use-toast";
+import { useBusinessSettings } from "@/contexts/BusinessSettingsContext";
 
 const BASE = import.meta.env.BASE_URL?.replace(/\/$/, "") || "";
 
-const STATUS_COLORS: Record<string, string> = {
-  pending:   "bg-amber-400 text-white",
-  confirmed: "bg-blue-500 text-white",
-  completed: "bg-emerald-500 text-white",
-  cancelled: "bg-red-400 text-white line-through opacity-60",
-};
+function getPaymentColor(res: any, colors: { colorNoPago: string; colorAnticipo: string; colorPagado: string }) {
+  if (res.status === "cancelled") return { bg: "#f87171", cancelled: true };
+  const paid = Number(res.paidAmount ?? 0);
+  const total = Number(res.totalPrice ?? 0);
+  if (paid <= 0) return { bg: colors.colorNoPago, cancelled: false };
+  if (total > 0 && paid >= total) return { bg: colors.colorPagado, cancelled: false };
+  return { bg: colors.colorAnticipo, cancelled: false };
+}
 
 const STATUS_LABELS: Record<string, string> = {
   pending: "Pen", confirmed: "Con", completed: "Com", cancelled: "Can"
 };
 
 export default function CalendarPage() {
+  const { settings: bizSettings } = useBusinessSettings();
+  const paymentColors = {
+    colorNoPago: bizSettings.colorNoPago || "#ef4444",
+    colorAnticipo: bizSettings.colorAnticipo || "#f59e0b",
+    colorPagado: bizSettings.colorPagado || "#22c55e",
+  };
+
   const [anchorDate, setAnchorDate] = useState(new Date());
   const [view, setView] = useState<"7" | "14" | "30">("14");
   const [search, setSearch] = useState("");
@@ -86,6 +96,20 @@ export default function CalendarPage() {
         <div className="flex items-center gap-2">
           <CalendarDays className="w-5 h-5 text-primary" />
           <h1 className="font-bold text-lg text-foreground">Calendario</h1>
+        </div>
+
+        {/* Payment color legend */}
+        <div className="hidden sm:flex items-center gap-2 px-2">
+          {[
+            { color: paymentColors.colorNoPago, label: "Sin pago" },
+            { color: paymentColors.colorAnticipo, label: "Anticipo" },
+            { color: paymentColors.colorPagado, label: "Pagado" },
+          ].map(({ color, label }) => (
+            <div key={label} className="flex items-center gap-1.5">
+              <div className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: color }} />
+              <span className="text-[11px] text-muted-foreground">{label}</span>
+            </div>
+          ))}
         </div>
 
         <div className="flex-1" />
@@ -271,15 +295,16 @@ export default function CalendarPage() {
                   >
                     {cellReservations.map(res => {
                       const moto = res.motoId ? getMotoForReservation(res.motoId) : null;
-                      const colorClass = STATUS_COLORS[res.status] || "bg-gray-400 text-white";
+                      const { bg, cancelled } = getPaymentColor(res, paymentColors);
                       return (
                         <button
                           key={res.id}
                           onClick={() => setSelectedReservation(res)}
                           className={cn(
-                            "w-full text-left rounded px-1.5 py-1 text-[10px] font-semibold leading-tight transition-opacity hover:opacity-80",
-                            colorClass
+                            "w-full text-left rounded px-1.5 py-1 text-[10px] font-semibold leading-tight transition-opacity hover:opacity-80 text-white",
+                            cancelled && "line-through opacity-60"
                           )}
+                          style={{ backgroundColor: bg }}
                           title={`${res.clientName} — ${res.startTime}${moto ? ` · ${moto.name}` : ""}`}
                         >
                           <div className="truncate font-bold">{res.clientName.split(" ")[0]}</div>

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Building2, Phone, Mail, Globe, MapPin, Hash, Upload, Save, RefreshCw, X } from "lucide-react";
+import { Building2, Phone, Mail, Globe, MapPin, Hash, Upload, Save, RefreshCw, X, Palette } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useBusinessSettings } from "@/contexts/BusinessSettingsContext";
 import { useToast } from "@/hooks/use-toast";
@@ -59,6 +59,9 @@ export default function SettingsPage() {
     email: "",
     website: "",
     logoUrl: "",
+    colorNoPago: "#ef4444",
+    colorAnticipo: "#f59e0b",
+    colorPagado: "#22c55e",
   });
 
   useEffect(() => {
@@ -72,6 +75,9 @@ export default function SettingsPage() {
       email: settings.email || "",
       website: settings.website || "",
       logoUrl: settings.logoUrl || "",
+      colorNoPago: settings.colorNoPago || "#ef4444",
+      colorAnticipo: settings.colorAnticipo || "#f59e0b",
+      colorPagado: settings.colorPagado || "#22c55e",
     });
     setDirty(false);
   }, [settings]);
@@ -115,6 +121,9 @@ export default function SettingsPage() {
       email: settings.email || "",
       website: settings.website || "",
       logoUrl: settings.logoUrl || "",
+      colorNoPago: settings.colorNoPago || "#ef4444",
+      colorAnticipo: settings.colorAnticipo || "#f59e0b",
+      colorPagado: settings.colorPagado || "#22c55e",
     });
     setDirty(false);
   };
@@ -265,6 +274,72 @@ export default function SettingsPage() {
             type="url"
           />
         </div>
+      </div>
+
+      {/* Reservation Colors */}
+      <div className="bg-card border border-border rounded-2xl p-6 space-y-5">
+        <div>
+          <h2 className="font-bold text-sm flex items-center gap-2">
+            <Palette className="w-4 h-4 text-primary" />
+            Colores de reservas en el calendario
+          </h2>
+          <p className="text-xs text-muted-foreground mt-1">
+            Los chips del calendario se colorean según el estado de pago de cada reserva. Haz clic en cada color para personalizarlo.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          {[
+            { key: "colorNoPago" as const, label: "Sin pago", desc: "Reserva creada, pago $0", defaultColor: "#ef4444" },
+            { key: "colorAnticipo" as const, label: "Con anticipo", desc: "Pago parcial registrado", defaultColor: "#f59e0b" },
+            { key: "colorPagado" as const, label: "Pagado total", desc: "Monto total recibido", defaultColor: "#22c55e" },
+          ].map(({ key, label, desc, defaultColor }) => (
+            <div key={key} className="flex flex-col gap-2">
+              <label className="text-xs font-semibold text-muted-foreground">{label}</label>
+              <div className="flex items-center gap-3 p-3 border border-border rounded-xl bg-background">
+                <div className="relative shrink-0">
+                  <div
+                    className="w-10 h-10 rounded-lg border-2 border-white shadow-md cursor-pointer transition-transform hover:scale-105"
+                    style={{ backgroundColor: form[key] }}
+                    onClick={() => document.getElementById(`color-${key}`)?.click()}
+                  />
+                  <input
+                    id={`color-${key}`}
+                    type="color"
+                    value={form[key]}
+                    onChange={e => { setForm(prev => ({ ...prev, [key]: e.target.value })); setDirty(true); }}
+                    className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
+                  />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="text-xs font-semibold truncate">{desc}</div>
+                  <div className="flex items-center gap-1.5 mt-1">
+                    <span className="text-[10px] font-mono text-muted-foreground uppercase">{form[key]}</span>
+                    <button
+                      type="button"
+                      onClick={() => { setForm(prev => ({ ...prev, [key]: defaultColor })); setDirty(true); }}
+                      className="text-[10px] text-muted-foreground hover:text-foreground underline underline-offset-2"
+                      title="Restaurar color por defecto"
+                    >
+                      Reset
+                    </button>
+                  </div>
+                </div>
+              </div>
+              {/* Preview chip */}
+              <div
+                className="text-white text-[11px] font-bold px-2 py-1 rounded text-center shadow-sm"
+                style={{ backgroundColor: form[key] }}
+              >
+                {label}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <p className="text-xs text-muted-foreground border-t border-border pt-3">
+          Las reservas canceladas siempre se muestran en rojo tachado, independiente de este ajuste.
+        </p>
       </div>
 
       {/* Preview card */}
