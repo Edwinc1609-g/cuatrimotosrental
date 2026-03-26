@@ -4,6 +4,7 @@ import { z } from "zod/v4";
 import { cashSessionsTable } from "./cashSessions";
 import { reservationsTable } from "./reservations";
 import { alliancesTable } from "./alliances";
+import { paymentMethodsTable } from "./paymentMethods";
 
 export const cashTransactionsTable = pgTable("cash_transactions", {
   id: serial("id").primaryKey(),
@@ -14,6 +15,7 @@ export const cashTransactionsTable = pgTable("cash_transactions", {
   amount: real("amount").notNull(),
   reservationId: integer("reservation_id").references(() => reservationsTable.id),
   allianceId: integer("alliance_id").references(() => alliancesTable.id),
+  paymentMethodId: integer("payment_method_id").references(() => paymentMethodsTable.id),
   commissionAmount: real("commission_amount"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   createdBy: text("created_by"),

@@ -25,7 +25,8 @@ import {
   Eye,
   History,
   ClipboardList,
-  Home
+  Home,
+  CreditCard
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
@@ -47,6 +48,7 @@ const sidebarIcons = [
   { href: "/maintenance", icon: Wrench, label: "Mantenimiento" },
   { href: "/reports", icon: BarChart3, label: "Reportes" },
   { href: "/cash", icon: Wallet, label: "Caja" },
+  { href: "/payment-methods", icon: CreditCard, label: "Medios de Pago" },
 ];
 
 // ─── Secondary tabs per section ───────────────────────────────────────────

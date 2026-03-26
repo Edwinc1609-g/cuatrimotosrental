@@ -12,6 +12,7 @@ import CalendarPage from "@/pages/calendar";
 import CashPage from "@/pages/cash";
 import ReportsPage from "@/pages/reports";
 import MaintenancePage from "@/pages/maintenance";
+import PaymentMethodsPage from "@/pages/payment-methods";
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient({
@@ -36,6 +37,7 @@ function Router() {
         <Route path="/cash" component={CashPage} />
         <Route path="/reports" component={ReportsPage} />
         <Route path="/maintenance" component={MaintenancePage} />
+        <Route path="/payment-methods" component={PaymentMethodsPage} />
         <Route component={NotFound} />
       </Switch>
     </AppLayout>

@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { db, reservationsTable, tourRoutesTable, motosTable, alliancesTable } from "@workspace/db";
+import { db, reservationsTable, tourRoutesTable, motosTable, alliancesTable, cashSessionsTable, cashTransactionsTable, paymentMethodsTable } from "@workspace/db";
 import { eq, and, gte, lte, sql, ne } from "drizzle-orm";
 
 const router = Router();
@@ -188,6 +188,93 @@ router.delete("/reservations/:id", async (req, res) => {
     const id = parseInt(req.params.id);
     await db.delete(reservationsTable).where(eq(reservationsTable.id, id));
     res.status(204).send();
+  } catch (err) {
+    req.log.error(err);
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+// POST /reservations/:id/payments — register an advance/payment against a reservation
+router.post("/reservations/:id/payments", async (req, res) => {
+  try {
+    const id = parseInt(req.params.id);
+    const { amount, paymentMethodId, description, paidBy } = req.body;
+
+    if (!amount || isNaN(parseFloat(amount)) || parseFloat(amount) <= 0) {
+      return res.status(400).json({ error: "amount must be a positive number" });
+    }
+
+    // Check reservation exists
+    const [reservation] = await db.select().from(reservationsTable).where(eq(reservationsTable.id, id));
+    if (!reservation) return res.status(404).json({ error: "Reservation not found" });
+
+    // Check open cash session
+    const [session] = await db.select().from(cashSessionsTable).where(eq(cashSessionsTable.status, "open"));
+    if (!session) return res.status(400).json({ error: "NO_CASH_SESSION" });
+
+    const amt = parseFloat(amount);
+
+    // Build description
+    let paymentMethodName = "Efectivo";
+    if (paymentMethodId) {
+      const [pm] = await db.select().from(paymentMethodsTable).where(eq(paymentMethodsTable.id, parseInt(paymentMethodId)));
+      if (pm) paymentMethodName = pm.name;
+    }
+
+    const txDescription = description || `Anticipo reserva ${reservation.reservationCode} — ${paymentMethodName}`;
+
+    // Create cash transaction
+    const [tx] = await db.insert(cashTransactionsTable).values({
+      cashSessionId: session.id,
+      type: "income",
+      category: "reservation_payment",
+      description: txDescription,
+      amount: amt,
+      reservationId: id,
+      paymentMethodId: paymentMethodId ? parseInt(paymentMethodId) : null,
+      createdBy: paidBy || "Sistema",
+    }).returning();
+
+    // Update session totals
+    await db.update(cashSessionsTable).set({ totalIncome: (session.totalIncome || 0) + amt }).where(eq(cashSessionsTable.id, session.id));
+
+    // Update reservation paidAmount
+    const newPaid = (reservation.paidAmount || 0) + amt;
+    const newStatus = newPaid >= (reservation.totalPrice || 0) ? "confirmed" : reservation.status;
+    const [updated] = await db.update(reservationsTable)
+      .set({ paidAmount: newPaid, ...(newStatus !== reservation.status && { status: newStatus }) })
+      .where(eq(reservationsTable.id, id))
+      .returning();
+
+    res.status(201).json({
+      transaction: { ...tx, createdAt: tx.createdAt?.toISOString?.() || tx.createdAt },
+      reservation: formatReservation(updated),
+    });
+  } catch (err) {
+    req.log.error(err);
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+// GET /reservations/:id/payments — list payments for a reservation
+router.get("/reservations/:id/payments", async (req, res) => {
+  try {
+    const id = parseInt(req.params.id);
+    const txs = await db.select().from(cashTransactionsTable)
+      .where(and(eq(cashTransactionsTable.reservationId, id), eq(cashTransactionsTable.type, "income")))
+      .orderBy(cashTransactionsTable.createdAt);
+
+    const pmIds = [...new Set(txs.map(t => t.paymentMethodId).filter(Boolean))];
+    const pms = pmIds.length > 0
+      ? await db.select().from(paymentMethodsTable).where(sql`${paymentMethodsTable.id} = ANY(ARRAY[${sql.join(pmIds.map(id => sql`${id}`), sql`, `)}]::int[])`)
+      : [];
+    const pmMap = Object.fromEntries(pms.map(p => [p.id, p]));
+
+    res.json(txs.map(t => ({
+      ...t,
+      createdAt: t.createdAt?.toISOString?.() || t.createdAt,
+      paymentMethod: t.paymentMethodId ? pmMap[t.paymentMethodId] : null,
+    })));
   } catch (err) {
     req.log.error(err);
     res.status(500).json({ error: "Internal server error" });

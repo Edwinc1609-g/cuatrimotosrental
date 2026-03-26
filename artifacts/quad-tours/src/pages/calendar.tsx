@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { useListReservations, useListMotos, useListTourRoutes } from "@workspace/api-client-react";
+import { useState, useEffect } from "react";
+import { useListReservations, useListMotos, useListTourRoutes, useUpdateReservation } from "@workspace/api-client-react";
 import { 
   format, addDays, subDays,
   eachDayOfInterval, isSameDay, isToday, parseISO, addWeeks, subWeeks
@@ -7,11 +7,18 @@ import {
 import { es } from "date-fns/locale";
 import { 
   ChevronLeft, ChevronRight, ChevronFirst, ChevronLast,
-  CalendarDays, RefreshCw, Plus, Search, Map as MapIcon
+  CalendarDays, RefreshCw, Plus, Search, Map as MapIcon,
+  ArrowLeft, Receipt, StickyNote, Info, Bike as BikeIcon, Clock, Users, Calendar as CalIcon, XCircle
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Link } from "wouter";
 import { AnimatePresence, motion } from "framer-motion";
+import { PaymentModal } from "@/components/ui/payment-modal";
+import { formatCurrency } from "@/lib/utils";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "@/hooks/use-toast";
+
+const BASE = import.meta.env.BASE_URL?.replace(/\/$/, "") || "";
 
 const STATUS_COLORS: Record<string, string> = {
   pending:   "bg-amber-400 text-white",
@@ -293,123 +300,362 @@ export default function CalendarPage() {
       </div>
 
       {/* ── Reservation detail panel ──────────────────────────────── */}
-      <AnimatePresencePanel
-        reservation={selectedReservation}
-        onClose={() => setSelectedReservation(null)}
-        routes={routes || []}
-        motos={motos || []}
-      />
+      <AnimatePresence>
+        {selectedReservation && (
+          <AnimatePresencePanel
+            key={selectedReservation.id}
+            reservation={selectedReservation}
+            onClose={() => setSelectedReservation(null)}
+            routes={routes || []}
+            motos={motos || []}
+            onRefresh={refetch}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }
 
 
-function AnimatePresencePanel({ reservation, onClose, routes, motos }: any) {
+const STATUS_LABEL: Record<string, string> = {
+  pending: "Pendiente", confirmed: "Confirmada", completed: "Completada", cancelled: "Cancelada"
+};
+
+const STATUS_BADGE: Record<string, string> = {
+  pending:   "bg-amber-100 text-amber-700 border border-amber-200",
+  confirmed: "bg-blue-100 text-blue-700 border border-blue-200",
+  completed: "bg-emerald-100 text-emerald-700 border border-emerald-200",
+  cancelled: "bg-red-100 text-red-600 border border-red-200",
+};
+
+// Derives a human-readable payment status label
+function paymentStatusLabel(totalPrice: number, paidAmount: number, status: string): { label: string; cls: string } {
+  if (status === "cancelled") return { label: "Cancelada", cls: "bg-red-100 text-red-600 border-red-200 border" };
+  if (paidAmount <= 0) return { label: "Sin pago", cls: "bg-gray-100 text-gray-600 border border-gray-200" };
+  if (paidAmount >= totalPrice) return { label: "Pagado", cls: "bg-emerald-100 text-emerald-700 border border-emerald-200" };
+  return { label: "Con pagos parciales", cls: "bg-amber-100 text-amber-700 border border-amber-200" };
+}
+
+function AnimatePresencePanel({ reservation: initRes, onClose, routes, motos, onRefresh }: any) {
+  const queryClient = useQueryClient();
+  const [reservation, setReservation] = useState<any>(initRes);
+  const [activeTab, setActiveTab] = useState<"info" | "payments" | "notes">("info");
+  const [showPayModal, setShowPayModal] = useState(false);
+  const [payments, setPayments] = useState<any[]>([]);
+  const [loadingPayments, setLoadingPayments] = useState(false);
+  const updateMut = useUpdateReservation();
+
+  // Sync when parent reservation changes (e.g. clicking a different chip)
+  useEffect(() => {
+    setReservation(initRes);
+    setActiveTab("info");
+  }, [initRes?.id]);
+
+  // Fetch payment history when Payments tab is active
+  useEffect(() => {
+    if (activeTab === "payments" && reservation?.id) {
+      setLoadingPayments(true);
+      fetch(`${BASE}/api/reservations/${reservation.id}/payments`)
+        .then(r => r.json())
+        .then(setPayments)
+        .finally(() => setLoadingPayments(false));
+    }
+  }, [activeTab, reservation?.id]);
+
   if (!reservation) return null;
 
   const route = routes.find((r: any) => r.id === reservation.tourRouteId);
   const moto = motos.find((m: any) => m.id === reservation.motoId);
-  const pending = (reservation.totalPrice || 0) - (reservation.paidAmount || 0);
-  const statusColor = STATUS_COLORS[reservation.status] || "";
-  const statusLabel: Record<string, string> = {
-    pending: "Pendiente", confirmed: "Confirmada", completed: "Completada", cancelled: "Cancelada"
+  const totalPrice = reservation.totalPrice || 0;
+  const paidAmount = reservation.paidAmount || 0;
+  const pending = totalPrice - paidAmount;
+  const payLabel = paymentStatusLabel(totalPrice, paidAmount, reservation.status);
+
+  const handleCancel = async () => {
+    if (!confirm("¿Cancelar esta reserva?")) return;
+    try {
+      await updateMut.mutateAsync({ id: reservation.id, data: { status: "cancelled" } });
+      queryClient.invalidateQueries({ queryKey: ["/api/reservations"] });
+      toast({ title: "Reserva cancelada" });
+      onRefresh();
+      onClose();
+    } catch {
+      toast({ title: "Error al cancelar", variant: "destructive" });
+    }
   };
+
+  const TABS = [
+    { id: "info",     label: "Info del Tour", icon: Info },
+    { id: "payments", label: "Pagos", icon: Receipt },
+    { id: "notes",    label: "Notas", icon: StickyNote },
+  ];
 
   return (
     <>
-      <div className="fixed inset-0 bg-black/30 z-40 backdrop-blur-sm" onClick={onClose} />
-      <div className="fixed right-0 top-0 bottom-0 w-96 bg-card border-l border-border z-50 overflow-y-auto shadow-2xl">
-        <div className="p-6 space-y-5">
-          {/* Header */}
-          <div className="flex items-start justify-between">
-            <div>
-              <div className="text-xs text-muted-foreground mb-1">Código de reserva</div>
-              <div className="font-bold text-xl">{reservation.reservationCode}</div>
-            </div>
-            <button onClick={onClose} className="p-2 hover:bg-muted rounded-xl transition-colors text-muted-foreground">
-              ✕
+      <div className="fixed inset-0 bg-black/40 z-40 backdrop-blur-sm" onClick={onClose} />
+      <motion.div
+        initial={{ x: "100%" }}
+        animate={{ x: 0 }}
+        exit={{ x: "100%" }}
+        transition={{ type: "spring", damping: 26, stiffness: 220 }}
+        className="fixed right-0 top-0 bottom-0 z-50 flex flex-col bg-background shadow-2xl"
+        style={{ width: "min(860px, 95vw)" }}
+      >
+        {/* ── Top header ─────────────────────────────────────────────── */}
+        <div className="shrink-0 border-b border-border bg-card">
+          {/* Row 1: back + client name + status + cancel */}
+          <div className="flex items-center gap-3 px-5 py-3">
+            <button onClick={onClose} className="p-1.5 hover:bg-muted rounded-lg text-muted-foreground transition-colors">
+              <ArrowLeft className="w-4 h-4" />
             </button>
-          </div>
-
-          {/* Status badge */}
-          <span className={cn("inline-flex px-3 py-1 rounded-full text-xs font-bold", statusColor)}>
-            {statusLabel[reservation.status] || reservation.status}
-          </span>
-
-          {/* Client */}
-          <div className="bg-muted/30 rounded-xl p-4 space-y-2">
-            <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Cliente</div>
-            <div className="font-bold text-base">{reservation.clientName}</div>
-            {reservation.clientPhone && <div className="text-sm text-muted-foreground">📞 {reservation.clientPhone}</div>}
-            {reservation.clientEmail && <div className="text-sm text-muted-foreground">✉️ {reservation.clientEmail}</div>}
-          </div>
-
-          {/* Tour info */}
-          <div className="bg-muted/30 rounded-xl p-4 space-y-2">
-            <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Tour</div>
-            <div className="font-bold">{route?.name || `Ruta #${reservation.tourRouteId}`}</div>
-            <div className="grid grid-cols-2 gap-2 text-sm text-muted-foreground">
-              <div>📅 {reservation.date}</div>
-              <div>🕐 {reservation.startTime} – {reservation.endTime}</div>
-              <div>👥 {reservation.numPassengers} pasajero{reservation.numPassengers !== 1 ? "s" : ""}</div>
-              {route && <div>⏱ {Math.floor(route.durationMinutes / 60)}h {route.durationMinutes % 60}min</div>}
-            </div>
-          </div>
-
-          {/* Moto */}
-          {moto && (
-            <div className="bg-muted/30 rounded-xl p-4 space-y-1">
-              <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Cuatrimoto</div>
-              <div className="font-bold">{moto.name}</div>
-              <div className="text-sm text-muted-foreground">{moto.brand} {moto.model} {moto.year && `(${moto.year})`}</div>
-            </div>
-          )}
-
-          {/* Payments */}
-          <div className="bg-muted/30 rounded-xl p-4 space-y-3">
-            <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Pagos</div>
-            <div className="space-y-2">
-              <div className="flex justify-between text-sm">
-                <span className="text-muted-foreground">Total</span>
-                <span className="font-bold">${(reservation.totalPrice || 0).toLocaleString()}</span>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <span className="font-bold text-lg leading-tight">{reservation.clientName}</span>
+                <span className={cn("px-2.5 py-0.5 rounded-full text-xs font-semibold", payLabel.cls)}>
+                  {payLabel.label}
+                </span>
+                <span className={cn("px-2.5 py-0.5 rounded-full text-xs font-medium", STATUS_BADGE[reservation.status])}>
+                  {STATUS_LABEL[reservation.status] || reservation.status}
+                </span>
               </div>
-              <div className="flex justify-between text-sm">
-                <span className="text-muted-foreground">Pagado</span>
-                <span className="font-bold text-emerald-600">${(reservation.paidAmount || 0).toLocaleString()}</span>
-              </div>
-              {pending > 0 && (
-                <div className="flex justify-between text-sm border-t border-border pt-2">
-                  <span className="font-semibold">Pendiente</span>
-                  <span className="font-bold text-red-500">${pending.toLocaleString()}</span>
-                </div>
-              )}
-              {reservation.commissionAmount > 0 && (
-                <div className="flex justify-between text-sm">
-                  <span className="text-muted-foreground">Comisión alianza</span>
-                  <span className="text-amber-600">${(reservation.commissionAmount || 0).toLocaleString()}</span>
-                </div>
-              )}
+              <div className="text-xs text-muted-foreground mt-0.5">{reservation.reservationCode}</div>
             </div>
+            {reservation.status !== "cancelled" && (
+              <button
+                onClick={handleCancel}
+                className="flex items-center gap-1.5 px-3 py-2 bg-red-500 text-white text-xs font-semibold rounded-lg hover:bg-red-600 transition-colors shrink-0"
+              >
+                <XCircle className="w-3.5 h-3.5" />
+                Cancelar reserva
+              </button>
+            )}
           </div>
-
-          {/* Alliance */}
-          {reservation.alliance && (
-            <div className="bg-muted/30 rounded-xl p-4 space-y-1">
-              <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Alianza</div>
-              <div className="font-bold">{reservation.alliance.name}</div>
-              <div className="text-sm text-muted-foreground">{reservation.alliance.commissionPercent}% comisión</div>
-            </div>
-          )}
-
-          {/* Notes */}
-          {reservation.notes && (
-            <div className="bg-muted/30 rounded-xl p-4 space-y-1">
-              <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Notas</div>
-              <div className="text-sm">{reservation.notes}</div>
-            </div>
-          )}
         </div>
-      </div>
+
+        {/* ── Body: tabs sidebar + content + right panel ──────────────── */}
+        <div className="flex-1 flex overflow-hidden">
+          {/* Left tabs sidebar */}
+          <div className="w-44 shrink-0 border-r border-border bg-card/50 py-2">
+            {TABS.map(tab => {
+              const Icon = tab.icon;
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => setActiveTab(tab.id as any)}
+                  className={cn(
+                    "w-full flex items-center gap-3 px-4 py-3 text-sm font-medium transition-all text-left",
+                    activeTab === tab.id
+                      ? "text-primary bg-primary/10 border-r-2 border-primary"
+                      : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+                  )}
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Tab content */}
+          <div className="flex-1 overflow-y-auto p-6">
+            {/* Info tab */}
+            {activeTab === "info" && (
+              <div className="space-y-5 max-w-xl">
+                {/* Client */}
+                <section>
+                  <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-widest mb-3">Cliente</h3>
+                  <div className="bg-card border border-border rounded-xl p-4 space-y-2">
+                    <div className="font-bold text-base">{reservation.clientName}</div>
+                    {reservation.clientPhone && (
+                      <div className="text-sm text-muted-foreground flex items-center gap-2">
+                        <span className="text-muted-foreground/60">📞</span> {reservation.clientPhone}
+                      </div>
+                    )}
+                    {reservation.clientEmail && (
+                      <div className="text-sm text-muted-foreground flex items-center gap-2">
+                        <span className="text-muted-foreground/60">✉️</span> {reservation.clientEmail}
+                      </div>
+                    )}
+                  </div>
+                </section>
+
+                {/* Tour */}
+                <section>
+                  <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-widest mb-3">Tour</h3>
+                  <div className="bg-card border border-border rounded-xl p-4 space-y-3">
+                    <div className="font-bold text-base">{route?.name || `Ruta #${reservation.tourRouteId}`}</div>
+                    <div className="grid grid-cols-2 gap-3 text-sm">
+                      <div className="flex items-center gap-2 text-muted-foreground">
+                        <CalIcon className="w-4 h-4 text-primary/60" />
+                        <span>{reservation.date}</span>
+                      </div>
+                      <div className="flex items-center gap-2 text-muted-foreground">
+                        <Clock className="w-4 h-4 text-primary/60" />
+                        <span>{reservation.startTime} – {reservation.endTime}</span>
+                      </div>
+                      <div className="flex items-center gap-2 text-muted-foreground">
+                        <Users className="w-4 h-4 text-primary/60" />
+                        <span>{reservation.numPassengers} pasajero{reservation.numPassengers !== 1 ? "s" : ""}</span>
+                      </div>
+                      {route && (
+                        <div className="flex items-center gap-2 text-muted-foreground">
+                          <Clock className="w-4 h-4 text-primary/60" />
+                          <span>{Math.floor(route.durationMinutes / 60)}h {route.durationMinutes % 60 > 0 ? `${route.durationMinutes % 60}min` : ""}</span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </section>
+
+                {/* Moto */}
+                {moto && (
+                  <section>
+                    <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-widest mb-3">Cuatrimoto</h3>
+                    <div className="bg-card border border-border rounded-xl p-4 flex items-center gap-3">
+                      <div className="w-10 h-10 bg-primary/10 rounded-xl flex items-center justify-center">
+                        <BikeIcon className="w-5 h-5 text-primary" />
+                      </div>
+                      <div>
+                        <div className="font-bold">{moto.name}</div>
+                        <div className="text-sm text-muted-foreground">{moto.brand} {moto.model} {moto.year && `· ${moto.year}`}</div>
+                      </div>
+                    </div>
+                  </section>
+                )}
+
+                {/* Alliance */}
+                {reservation.alliance && (
+                  <section>
+                    <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-widest mb-3">Alianza / Hotel</h3>
+                    <div className="bg-card border border-border rounded-xl p-4 space-y-1">
+                      <div className="font-bold">{reservation.alliance.name}</div>
+                      <div className="text-sm text-muted-foreground">{reservation.alliance.commissionPercent}% de comisión</div>
+                      {reservation.commissionAmount > 0 && (
+                        <div className="text-sm text-amber-600 font-medium">Comisión: {formatCurrency(reservation.commissionAmount)}</div>
+                      )}
+                    </div>
+                  </section>
+                )}
+              </div>
+            )}
+
+            {/* Payments tab */}
+            {activeTab === "payments" && (
+              <div className="space-y-4 max-w-xl">
+                <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-widest">Historial de pagos</h3>
+                {loadingPayments ? (
+                  <div className="text-center py-8 text-muted-foreground text-sm">Cargando...</div>
+                ) : payments.length === 0 ? (
+                  <div className="text-center py-12">
+                    <Receipt className="w-10 h-10 text-muted-foreground/30 mx-auto mb-3" />
+                    <p className="text-muted-foreground text-sm">No hay pagos registrados</p>
+                  </div>
+                ) : (
+                  <div className="bg-card border border-border rounded-xl overflow-hidden">
+                    {payments.map((p: any, i: number) => (
+                      <div key={p.id} className={cn("flex items-center gap-4 px-4 py-3", i > 0 && "border-t border-border")}>
+                        <div className="w-9 h-9 bg-emerald-100 dark:bg-emerald-950/30 rounded-xl flex items-center justify-center shrink-0">
+                          <Receipt className="w-4 h-4 text-emerald-600" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="font-semibold text-sm">{formatCurrency(p.amount)}</div>
+                          <div className="text-xs text-muted-foreground truncate">
+                            {p.paymentMethod?.name || "Efectivo"} · {new Date(p.createdAt).toLocaleString("es-CO", { dateStyle: "short", timeStyle: "short" })}
+                          </div>
+                          {p.description && <div className="text-xs text-muted-foreground truncate">{p.description}</div>}
+                        </div>
+                        <span className="text-xs px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded-full font-medium shrink-0">Ingreso</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Notes tab */}
+            {activeTab === "notes" && (
+              <div className="space-y-4 max-w-xl">
+                <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-widest">Notas de la reserva</h3>
+                {reservation.notes ? (
+                  <div className="bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 rounded-xl p-4 text-sm leading-relaxed">
+                    {reservation.notes}
+                  </div>
+                ) : (
+                  <div className="text-center py-12">
+                    <StickyNote className="w-10 h-10 text-muted-foreground/30 mx-auto mb-3" />
+                    <p className="text-muted-foreground text-sm">Sin notas registradas</p>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Right financial panel */}
+          <div className="w-64 shrink-0 border-l border-border bg-card/60 flex flex-col">
+            <div className="flex-1 p-5 space-y-0">
+              <div className="text-xs font-bold text-muted-foreground uppercase tracking-widest mb-4">Cargos totales</div>
+
+              <div className="space-y-3">
+                <div className="flex justify-between items-center py-2 border-b border-border">
+                  <span className="text-sm text-muted-foreground">TOUR:</span>
+                  <span className="text-sm font-bold">{formatCurrency(totalPrice)}</span>
+                </div>
+                {reservation.commissionAmount > 0 && (
+                  <div className="flex justify-between items-center py-2 border-b border-border">
+                    <span className="text-sm text-muted-foreground">COMISIÓN:</span>
+                    <span className="text-sm text-amber-600 font-semibold">{formatCurrency(reservation.commissionAmount)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between items-center py-2 border-b border-border">
+                  <span className="text-sm font-bold text-foreground">TOTAL:</span>
+                  <span className="text-sm font-bold text-red-500">{formatCurrency(totalPrice)}</span>
+                </div>
+                <div className="flex justify-between items-center py-2 border-b border-border">
+                  <span className="text-sm text-muted-foreground">Pagado:</span>
+                  <span className="text-sm font-bold text-emerald-600">{formatCurrency(paidAmount)}</span>
+                </div>
+                <div className="flex justify-between items-center py-2">
+                  <span className="text-sm font-semibold">PENDIENTE:</span>
+                  <span className={cn("text-sm font-bold", pending > 0 ? "text-red-500" : "text-emerald-600")}>
+                    {formatCurrency(Math.max(0, pending))}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* REGISTRAR PAGO button */}
+            {reservation.status !== "cancelled" && reservation.status !== "completed" && (
+              <div className="p-4 border-t border-border">
+                <button
+                  onClick={() => setShowPayModal(true)}
+                  className="w-full py-3 bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-sm rounded-xl transition-colors shadow-sm"
+                >
+                  REGISTRAR PAGO
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </motion.div>
+
+      {/* Payment modal */}
+      <AnimatePresence>
+        {showPayModal && (
+          <PaymentModal
+            reservationId={reservation.id}
+            reservationCode={reservation.reservationCode}
+            totalPrice={totalPrice}
+            paidAmount={paidAmount}
+            onClose={() => setShowPayModal(false)}
+            onSuccess={(updated) => {
+              setReservation(updated);
+              setShowPayModal(false);
+              setActiveTab("payments");
+              onRefresh();
+            }}
+          />
+        )}
+      </AnimatePresence>
     </>
   );
 }
