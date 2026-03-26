@@ -58,19 +58,56 @@ export default function AlliancesPage() {
   });
 
   return (
-    <div className="p-6 space-y-6">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+    <div className="p-4 sm:p-6 space-y-4 sm:space-y-6">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div>
-          <h1 className="text-3xl font-display font-bold">Gestión de Alianzas</h1>
-          <p className="text-muted-foreground mt-1">Hoteles y agencias con comisiones</p>
+          <h1 className="text-2xl sm:text-3xl font-display font-bold">Gestión de Alianzas</h1>
+          <p className="text-muted-foreground text-sm mt-1">Hoteles y agencias con comisiones</p>
         </div>
-        <button onClick={() => { setEditingAlliance(null); setIsModalOpen(true); }} className="flex items-center gap-2 px-5 py-2.5 bg-primary text-primary-foreground rounded-xl font-medium shadow-lg hover:shadow-xl hover:-translate-y-0.5 transition-all">
+        <button onClick={() => { setEditingAlliance(null); setIsModalOpen(true); }} className="w-full sm:w-auto flex items-center justify-center gap-2 px-5 py-2.5 bg-primary text-primary-foreground rounded-xl font-medium shadow-lg hover:shadow-xl hover:-translate-y-0.5 transition-all">
           <Plus className="w-5 h-5" /> Nueva Alianza
         </button>
       </div>
 
       <div className="bg-card border border-border rounded-2xl shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
+        {/* ── Mobile card list ─────────────────────────────────────── */}
+        <div className="sm:hidden divide-y divide-border">
+          {isLoading ? (
+            <div className="py-12 text-center text-muted-foreground text-sm">Cargando...</div>
+          ) : alliances?.length === 0 ? (
+            <div className="py-12 text-center text-muted-foreground text-sm">No hay alianzas.</div>
+          ) : alliances?.map((alliance) => (
+            <div key={alliance.id} className="flex items-center gap-3 px-4 py-4 hover:bg-muted/30 transition-colors">
+              <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary shrink-0">
+                <Building2 className="w-5 h-5" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-foreground truncate">{alliance.name}</span>
+                  <span className="font-bold text-primary text-sm shrink-0">{alliance.commissionPercent}%</span>
+                </div>
+                <div className="flex items-center gap-2 mt-0.5">
+                  <BadgeStatus status={alliance.type} />
+                  <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${alliance.active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-800'}`}>
+                    {alliance.active ? 'Activo' : 'Inactivo'}
+                  </span>
+                </div>
+                {alliance.contactName && <p className="text-xs text-muted-foreground mt-0.5">{alliance.contactName} · {alliance.contactPhone}</p>}
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <button onClick={() => { setEditingAlliance(alliance); setIsModalOpen(true); }} className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors">
+                  <Edit className="w-4 h-4" />
+                </button>
+                <button onClick={() => { if(confirm('¿Eliminar alianza?')) deleteMut.mutate({ id: alliance.id }) }} className="p-2 text-rose-600 hover:bg-rose-50 rounded-lg transition-colors">
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* ── Desktop table ─────────────────────────────────────────── */}
+        <div className="hidden sm:block overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-muted/40 text-muted-foreground text-sm border-b border-border">

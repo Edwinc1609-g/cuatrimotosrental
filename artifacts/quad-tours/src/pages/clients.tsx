@@ -340,17 +340,17 @@ export default function ClientsPage() {
       ) : (
         <>
           {/* Header */}
-          <div className="px-6 pt-6 pb-4 flex flex-col gap-4 border-b border-border shrink-0">
-            <div className="flex items-start justify-between gap-4">
+          <div className="px-4 sm:px-6 pt-4 sm:pt-6 pb-4 flex flex-col gap-4 border-b border-border shrink-0">
+            <div className="flex items-start justify-between gap-3">
               <div>
-                <h1 className="text-2xl font-display font-bold">Clientes</h1>
-                <p className="text-sm text-muted-foreground mt-0.5">
+                <h1 className="text-xl sm:text-2xl font-display font-bold">Clientes</h1>
+                <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
                   Base de datos de clientes — sin duplicados por cédula
                 </p>
               </div>
               <button onClick={() => { setShowForm(true); setEditClient(null); }}
-                className="inline-flex items-center gap-2 px-4 py-2.5 bg-primary text-primary-foreground rounded-xl font-semibold text-sm hover:bg-primary/90 transition-colors shadow-sm shrink-0">
-                <Plus className="w-4 h-4" /> Nuevo Cliente
+                className="inline-flex items-center gap-2 px-3 sm:px-4 py-2 sm:py-2.5 bg-primary text-primary-foreground rounded-xl font-semibold text-sm hover:bg-primary/90 transition-colors shadow-sm shrink-0">
+                <Plus className="w-4 h-4" /> <span className="hidden sm:inline">Nuevo</span> Cliente
               </button>
             </div>
 

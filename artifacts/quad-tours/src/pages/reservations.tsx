@@ -79,13 +79,13 @@ export default function ReservationsPage() {
   );
 
   return (
-    <div className="p-6 space-y-6">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+    <div className="p-4 sm:p-6 space-y-4 sm:space-y-6">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div>
-          <h1 className="text-3xl font-display font-bold">Reservas</h1>
-          <p className="text-muted-foreground mt-1">Historial y gestión de tours</p>
+          <h1 className="text-2xl sm:text-3xl font-display font-bold">Reservas</h1>
+          <p className="text-muted-foreground text-sm mt-1">Historial y gestión de tours</p>
         </div>
-        <button onClick={() => setIsFormOpen(true)} className="flex items-center gap-2 px-5 py-2.5 bg-primary text-primary-foreground rounded-xl font-medium shadow-lg hover:shadow-xl hover:-translate-y-0.5 transition-all">
+        <button onClick={() => setIsFormOpen(true)} className="w-full sm:w-auto flex items-center justify-center gap-2 px-5 py-2.5 bg-primary text-primary-foreground rounded-xl font-medium shadow-lg hover:shadow-xl hover:-translate-y-0.5 transition-all">
           <Plus className="w-5 h-5" /> Nueva Reserva
         </button>
       </div>
@@ -104,7 +104,47 @@ export default function ReservationsPage() {
           </div>
         </div>
         
-        <div className="overflow-x-auto">
+        {/* ── Mobile card list ─────────────────────────────────────── */}
+        <div className="sm:hidden divide-y divide-border">
+          {isLoading ? (
+            <div className="py-12 text-center text-muted-foreground text-sm">Cargando...</div>
+          ) : filtered?.length === 0 ? (
+            <div className="py-12 text-center text-muted-foreground text-sm">Sin resultados</div>
+          ) : filtered?.map((res) => (
+            <button
+              key={res.id}
+              onClick={() => setSelectedRes(res)}
+              className="w-full text-left px-4 py-4 hover:bg-muted/30 transition-colors flex items-start gap-3"
+            >
+              <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center shrink-0 text-primary">
+                <Ticket className="w-5 h-5" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-bold text-foreground truncate">{res.clientName}</p>
+                  <BadgeStatus status={res.status} />
+                </div>
+                <p className="text-xs text-muted-foreground font-mono mt-0.5">{res.reservationCode}</p>
+                <div className="flex items-center gap-3 mt-1.5 text-xs text-muted-foreground">
+                  <span className="flex items-center gap-1"><CalIcon className="w-3 h-3" />{format(new Date(res.date), "dd MMM")}</span>
+                  <span className="flex items-center gap-1"><Clock className="w-3 h-3" />{res.startTime}</span>
+                  {res.tourRoute?.name && <span className="truncate">{res.tourRoute.name}</span>}
+                </div>
+                <div className="flex items-center justify-between mt-1.5">
+                  <span className="font-bold text-primary text-sm">{formatCurrency(res.totalPrice)}</span>
+                  {res.pendingAmount > 0
+                    ? <span className="text-rose-500 text-xs font-medium">Debe: {formatCurrency(res.pendingAmount)}</span>
+                    : <span className="text-emerald-600 text-xs font-medium">Pagado ✓</span>
+                  }
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0 mt-3" />
+            </button>
+          ))}
+        </div>
+
+        {/* ── Desktop table ─────────────────────────────────────────── */}
+        <div className="hidden sm:block overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-muted/40 text-muted-foreground text-sm border-b border-border">

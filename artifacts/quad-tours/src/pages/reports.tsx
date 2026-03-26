@@ -31,11 +31,11 @@ export default function ReportsPage() {
   const COLORS = ['#10b981', '#6366f1', '#f59e0b', '#ef4444', '#8b5cf6'];
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="p-4 sm:p-6 space-y-4 sm:space-y-6">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-display font-bold">Reportes Financieros</h1>
-          <p className="text-muted-foreground mt-1">Análisis de ingresos, comisiones y desempeño</p>
+          <h1 className="text-2xl sm:text-3xl font-display font-bold">Reportes Financieros</h1>
+          <p className="text-muted-foreground text-sm mt-1">Análisis de ingresos, comisiones y desempeño</p>
         </div>
         
         <div className="flex bg-card border border-border rounded-xl p-1 shadow-sm">

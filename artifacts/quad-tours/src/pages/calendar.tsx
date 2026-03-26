@@ -91,14 +91,14 @@ export default function CalendarPage() {
   return (
     <div className="flex flex-col h-full">
       {/* ── Toolbar ─────────────────────────────────────────────── */}
-      <div className="flex items-center gap-3 px-6 py-3 border-b border-border bg-background shrink-0 flex-wrap">
+      <div className="flex items-center gap-2 px-3 sm:px-6 py-2 sm:py-3 border-b border-border bg-background shrink-0 flex-wrap">
         {/* Title */}
         <div className="flex items-center gap-2">
-          <CalendarDays className="w-5 h-5 text-primary" />
-          <h1 className="font-bold text-lg text-foreground">Calendario</h1>
+          <CalendarDays className="w-4 h-4 sm:w-5 sm:h-5 text-primary" />
+          <h1 className="font-bold text-base sm:text-lg text-foreground">Calendario</h1>
         </div>
 
-        {/* Payment color legend */}
+        {/* Payment color legend (desktop only) */}
         <div className="hidden sm:flex items-center gap-2 px-2">
           {[
             { color: paymentColors.colorNoPago, label: "Sin pago" },
@@ -114,8 +114,8 @@ export default function CalendarPage() {
 
         <div className="flex-1" />
 
-        {/* Search */}
-        <div className="relative">
+        {/* Search (desktop only) */}
+        <div className="relative hidden sm:block">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
           <input
             type="text"
@@ -127,47 +127,48 @@ export default function CalendarPage() {
         </div>
 
         {/* View selector */}
-        <div className="flex items-center border border-border rounded-lg overflow-hidden text-sm">
+        <div className="flex items-center border border-border rounded-lg overflow-hidden text-xs sm:text-sm">
           {(["7", "14", "30"] as const).map(v => (
             <button
               key={v}
               onClick={() => setView(v)}
               className={cn(
-                "px-3 py-1.5 font-medium transition-colors",
+                "px-2 sm:px-3 py-1.5 font-medium transition-colors",
                 view === v ? "bg-primary text-primary-foreground" : "bg-background text-muted-foreground hover:bg-muted"
               )}
             >
-              {v} días
+              <span className="sm:hidden">{v}d</span>
+              <span className="hidden sm:inline">{v} días</span>
             </button>
           ))}
         </div>
 
         {/* Nav */}
         <div className="flex items-center border border-border rounded-lg overflow-hidden">
-          <button onClick={goPrevWeek} className="px-2 py-1.5 border-r border-border hover:bg-muted transition-colors" title="Semana anterior">
+          <button onClick={goPrevWeek} className="hidden sm:block px-2 py-1.5 border-r border-border hover:bg-muted transition-colors" title="Semana anterior">
             <ChevronFirst className="w-3.5 h-3.5 text-muted-foreground" />
           </button>
           <button onClick={goPrev} className="px-2 py-1.5 border-r border-border hover:bg-muted transition-colors" title="Período anterior">
             <ChevronLeft className="w-3.5 h-3.5 text-muted-foreground" />
           </button>
-          <button onClick={goToday} className="px-3 py-1.5 text-xs font-semibold border-r border-border hover:bg-muted transition-colors text-primary">
+          <button onClick={goToday} className="px-2 sm:px-3 py-1.5 text-xs font-semibold border-r border-border hover:bg-muted transition-colors text-primary">
             Hoy
           </button>
-          <button onClick={goNext} className="px-2 py-1.5 border-r border-border hover:bg-muted transition-colors" title="Período siguiente">
+          <button onClick={goNext} className="px-2 py-1.5 border-r border-border hover:bg-muted transition-colors sm:border-r-0" title="Período siguiente">
             <ChevronRight className="w-3.5 h-3.5 text-muted-foreground" />
           </button>
-          <button onClick={goNextWeek} className="px-2 py-1.5 hover:bg-muted transition-colors" title="Semana siguiente">
+          <button onClick={goNextWeek} className="hidden sm:block px-2 py-1.5 hover:bg-muted transition-colors" title="Semana siguiente">
             <ChevronLast className="w-3.5 h-3.5 text-muted-foreground" />
           </button>
         </div>
 
         <button onClick={() => refetch()} className="p-1.5 border border-border rounded-lg hover:bg-muted transition-colors" title="Actualizar">
-          <RefreshCw className="w-4 h-4 text-muted-foreground" />
+          <RefreshCw className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-muted-foreground" />
         </button>
 
         <Link href="/reservations">
-          <span className="flex items-center gap-1.5 px-3 py-1.5 bg-primary text-primary-foreground rounded-lg text-sm font-semibold cursor-pointer hover:bg-primary/90 transition-colors">
-            <Plus className="w-3.5 h-3.5" /> Nueva reserva
+          <span className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 bg-primary text-primary-foreground rounded-lg text-xs sm:text-sm font-semibold cursor-pointer hover:bg-primary/90 transition-colors">
+            <Plus className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Nueva reserva</span><span className="sm:hidden">Nueva</span>
           </span>
         </Link>
       </div>

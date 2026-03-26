@@ -129,7 +129,7 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="max-w-3xl mx-auto py-8 px-6 space-y-8">
+    <div className="max-w-3xl mx-auto py-4 sm:py-8 px-4 sm:px-6 space-y-6 sm:space-y-8">
       {/* Header */}
       <div className="flex items-start justify-between gap-4">
         <div>

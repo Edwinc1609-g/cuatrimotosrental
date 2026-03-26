@@ -59,13 +59,13 @@ export default function MaintenancePage() {
   );
 
   return (
-    <div className="p-6 space-y-6">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+    <div className="p-4 sm:p-6 space-y-4 sm:space-y-6">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div>
-          <h1 className="text-3xl font-display font-bold">Mantenimiento de Flota</h1>
-          <p className="text-muted-foreground mt-1">Historial y tareas pendientes por moto</p>
+          <h1 className="text-2xl sm:text-3xl font-display font-bold">Mantenimiento de Flota</h1>
+          <p className="text-muted-foreground text-sm mt-1">Historial y tareas pendientes por moto</p>
         </div>
-        <button onClick={() => { setEditingRecord(null); setIsModalOpen(true); }} className="flex items-center gap-2 px-5 py-2.5 bg-primary text-primary-foreground rounded-xl font-medium shadow-lg hover:shadow-xl hover:-translate-y-0.5 transition-all">
+        <button onClick={() => { setEditingRecord(null); setIsModalOpen(true); }} className="w-full sm:w-auto flex items-center justify-center gap-2 px-5 py-2.5 bg-primary text-primary-foreground rounded-xl font-medium shadow-lg hover:shadow-xl hover:-translate-y-0.5 transition-all">
           <Plus className="w-5 h-5" /> Nuevo Reporte
         </button>
       </div>

@@ -28,6 +28,8 @@ import {
   CreditCard,
   Users,
   ContactRound,
+  Menu,
+  X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
@@ -54,6 +56,14 @@ const sidebarIcons = [
   { href: "/payment-methods", icon: CreditCard, label: "Medios de Pago" },
   { href: "/clients", icon: ContactRound, label: "Clientes" },
   { href: "/users", icon: Users, label: "Usuarios" },
+];
+
+// ─── Bottom nav (mobile) — top 4 + "Más" ──────────────────────────────────
+const bottomNavItems = [
+  { href: "/", icon: Home, label: "Inicio" },
+  { href: "/calendar", icon: CalendarDays, label: "Calendario" },
+  { href: "/reservations", icon: Ticket, label: "Reservas" },
+  { href: "/clients", icon: ContactRound, label: "Clientes" },
 ];
 
 // ─── Secondary tabs per section ───────────────────────────────────────────
@@ -84,13 +94,10 @@ function CashWidget() {
   const { data: session } = useGetCurrentCashSession();
   const openSession = useOpenCashSession();
 
-  // Open cash form
   const [showOpenForm, setShowOpenForm] = useState(false);
   const [openingBalance, setOpeningBalance] = useState("");
   const [operatorName, setOperatorName] = useState("");
   const ref = useRef<HTMLDivElement>(null);
-
-  // Close cash modal
   const [showCloseModal, setShowCloseModal] = useState(false);
 
   useEffect(() => {
@@ -123,119 +130,116 @@ function CashWidget() {
   return (
     <>
       <div ref={ref} className="relative flex items-center gap-0">
-        {/* Cash info block */}
-        {isOpen ? (
-          <div className="flex items-center gap-4 px-4 py-1.5 border-x border-border/60">
-            <div className="text-xs">
-              <div className="text-muted-foreground leading-none mb-0.5">Caja activa</div>
-              <div className="font-bold text-foreground leading-none">{session?.openedBy || "Operador"}</div>
+        {/* Desktop: full cash info */}
+        <div className="hidden sm:flex items-center gap-0">
+          {isOpen ? (
+            <div className="flex items-center gap-4 px-4 py-1.5 border-x border-border/60">
+              <div className="text-xs">
+                <div className="text-muted-foreground leading-none mb-0.5">Caja activa</div>
+                <div className="font-bold text-foreground leading-none">{session?.openedBy || "Operador"}</div>
+              </div>
+              <div className="text-xs">
+                <div className="text-muted-foreground leading-none mb-0.5">Balance:</div>
+                <div className="font-bold text-emerald-600 leading-none">{formatCOP(balance)}</div>
+              </div>
+              <div className="flex items-center gap-1.5 text-muted-foreground">
+                <button title="Ingresos" className="p-1.5 rounded-lg hover:bg-muted transition-colors">
+                  <Plus className="w-3.5 h-3.5 text-emerald-500" />
+                </button>
+                <button title="Gastos" className="p-1.5 rounded-lg hover:bg-muted transition-colors">
+                  <Minus className="w-3.5 h-3.5 text-red-500" />
+                </button>
+                <button title="Ver historial" className="p-1.5 rounded-lg hover:bg-muted transition-colors">
+                  <History className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
-            <div className="text-xs">
-              <div className="text-muted-foreground leading-none mb-0.5">Balance:</div>
-              <div className="font-bold text-emerald-600 leading-none">{formatCOP(balance)}</div>
+          ) : (
+            <div className="flex items-center gap-3 px-4 py-1.5 border-x border-border/60">
+              <div className="text-xs text-amber-600 font-medium flex items-center gap-1.5">
+                <Lock className="w-3.5 h-3.5" />
+                Caja cerrada
+              </div>
             </div>
-            <div className="flex items-center gap-1.5 text-muted-foreground">
-              <button title="Ingresos" className="p-1.5 rounded-lg hover:bg-muted transition-colors">
-                <Plus className="w-3.5 h-3.5 text-emerald-500" />
-              </button>
-              <button title="Gastos" className="p-1.5 rounded-lg hover:bg-muted transition-colors">
-                <Minus className="w-3.5 h-3.5 text-red-500" />
-              </button>
-              <button title="Ver historial" className="p-1.5 rounded-lg hover:bg-muted transition-colors">
-                <History className="w-3.5 h-3.5" />
-              </button>
-            </div>
+          )}
+        </div>
+
+        {/* Mobile: compact cash icon */}
+        <div className="sm:hidden flex items-center px-2">
+          <div className={cn("flex items-center gap-1 text-xs font-medium px-2 py-1 rounded-lg",
+            isOpen ? "text-emerald-600 bg-emerald-50" : "text-amber-600 bg-amber-50"
+          )}>
+            {isOpen ? <LockOpen className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+            <span className="hidden xs:inline">{isOpen ? "Abierta" : "Cerrada"}</span>
           </div>
-        ) : (
-          <div className="flex items-center gap-3 px-4 py-1.5 border-x border-border/60">
-            <div className="text-xs text-amber-600 font-medium flex items-center gap-1.5">
-              <Lock className="w-3.5 h-3.5" />
-              Caja cerrada
-            </div>
-          </div>
-        )}
+        </div>
 
         {/* Action button */}
         <button
-          onClick={() => {
-            if (isOpen) {
-              setShowCloseModal(true);
-            } else {
-              setShowOpenForm(!showOpenForm);
-            }
-          }}
+          onClick={() => isOpen ? setShowCloseModal(true) : setShowOpenForm(v => !v)}
           className={cn(
-            "flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all mx-2",
+            "flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition-all mx-1 sm:mx-2",
             isOpen
-              ? "bg-red-500 hover:bg-red-600 text-white"
-              : "bg-emerald-500 hover:bg-emerald-600 text-white"
+              ? "bg-rose-50 text-rose-600 hover:bg-rose-100 border border-rose-200"
+              : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200"
           )}
         >
           {isOpen ? (
-            <><Lock className="w-3.5 h-3.5" /> Cerrar la caja</>
+            <><Lock className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Cerrar la caja</span></>
           ) : (
-            <><LockOpen className="w-3.5 h-3.5" /> Abrir caja</>
+            <><LockOpen className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Abrir caja</span></>
           )}
         </button>
 
-        {/* Open cash dropdown form */}
+        {/* Open cash form dropdown */}
         <AnimatePresence>
-          {showOpenForm && !isOpen && (
+          {showOpenForm && (
             <motion.div
-              initial={{ opacity: 0, y: -6, scale: 0.97 }}
+              initial={{ opacity: 0, y: -8, scale: 0.97 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -6, scale: 0.97 }}
+              exit={{ opacity: 0, y: -8, scale: 0.97 }}
               transition={{ duration: 0.15 }}
-              className="absolute top-full left-1/2 -translate-x-1/2 z-50 mt-2 bg-card border border-border rounded-2xl shadow-2xl p-5 w-80"
+              className="absolute top-full left-1/2 -translate-x-1/2 mt-2 w-72 bg-card border border-border rounded-2xl shadow-xl z-50 p-5"
             >
-              <h3 className="font-bold text-base mb-4 flex items-center gap-2">
-                <LockOpen className="w-4 h-4 text-emerald-500" /> Abrir Caja
-              </h3>
+              <div className="flex items-center gap-2 mb-4">
+                <LockOpen className="w-4 h-4 text-emerald-500" /> 
+                <h3 className="font-bold text-sm">Abrir Caja</h3>
+              </div>
               <div className="space-y-3">
                 <div>
-                  <label className="text-xs font-semibold text-muted-foreground block mb-1">Responsable *</label>
+                  <label className="text-xs font-semibold text-muted-foreground block mb-1">Operador</label>
                   <input
-                    type="text"
-                    placeholder="Nombre del operador"
                     value={operatorName}
                     onChange={e => setOperatorName(e.target.value)}
-                    className="w-full px-3 py-2 text-sm bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none"
+                    placeholder="Nombre del operador"
+                    className="w-full px-3 py-2 bg-background border border-border rounded-xl text-sm outline-none focus:ring-2 focus:ring-primary/20"
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-semibold text-muted-foreground block mb-1">Saldo Inicial en Efectivo</label>
+                  <label className="text-xs font-semibold text-muted-foreground block mb-1">Saldo inicial ($)</label>
                   <input
                     type="number"
-                    placeholder="0"
                     value={openingBalance}
                     onChange={e => setOpeningBalance(e.target.value)}
-                    className="w-full px-3 py-2 text-sm bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none"
+                    placeholder="0"
+                    className="w-full px-3 py-2 bg-background border border-border rounded-xl text-sm outline-none focus:ring-2 focus:ring-primary/20"
                   />
                 </div>
-                <div className="flex gap-2 pt-1">
-                  <button
-                    onClick={() => setShowOpenForm(false)}
-                    className="flex-1 px-3 py-2 text-sm bg-secondary text-secondary-foreground rounded-xl hover:bg-secondary/80 font-medium"
-                  >
-                    Cancelar
-                  </button>
-                  <button
-                    onClick={handleOpen}
-                    disabled={openSession.isPending || !operatorName.trim()}
-                    className="flex-1 px-3 py-2 text-sm text-white rounded-xl font-bold disabled:opacity-50 transition-colors bg-emerald-500 hover:bg-emerald-600"
-                  >
-                    {openSession.isPending ? "..." : "Abrir Caja"}
-                  </button>
-                </div>
+                <button
+                  onClick={handleOpen}
+                  disabled={openSession.isPending || !operatorName.trim()}
+                  className="w-full py-2.5 bg-emerald-600 text-white rounded-xl text-sm font-bold hover:bg-emerald-700 disabled:opacity-50 transition-colors"
+                >
+                  {openSession.isPending ? "..." : "Abrir Caja"}
+                </button>
               </div>
             </motion.div>
           )}
         </AnimatePresence>
       </div>
 
-      {/* Close cash 2-step modal */}
       <AnimatePresence>
-        {showCloseModal && session && (
+        {showCloseModal && (
           <CloseCashModal
             session={session}
             onClose={() => setShowCloseModal(false)}
@@ -252,10 +256,13 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   const [location] = useLocation();
   const { settings } = useBusinessSettings();
   const { user, logout } = useAuth();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  // Close mobile menu on navigation
+  useEffect(() => { setMobileMenuOpen(false); }, [location]);
 
   const tabs = sectionTabs[location] || sectionTabs["/"];
 
-  // Generate 2-letter initials from business name
   const initials = settings.name
     .split(/\s+/)
     .map(w => w[0])
@@ -267,9 +274,8 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex h-screen bg-background text-foreground overflow-hidden">
 
-      {/* ── Narrow icon-only left sidebar ─────────────────────────────── */}
+      {/* ── Narrow icon-only left sidebar (desktop only) ─────────────── */}
       <aside className="hidden lg:flex flex-col w-16 bg-sidebar border-r border-sidebar-border z-20 items-center py-3 gap-1">
-        {/* Logo mark */}
         <Link href="/">
           <div className="mb-4 mt-1 cursor-pointer" title={settings.name}>
             <div className="w-9 h-9 bg-primary rounded-xl flex items-center justify-center overflow-hidden">
@@ -302,11 +308,10 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           );
         })}
 
-        {/* Bottom settings */}
         <div className="mt-auto flex flex-col items-center gap-1">
           <Link href="/settings">
             <span
-              title="Configuración del establecimiento"
+              title="Configuración"
               className={cn(
                 "w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer",
                 location === "/settings"
@@ -333,10 +338,19 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
       <div className="flex-1 flex flex-col min-w-0">
 
         {/* ── Top header ─────────────────────────────────────────────── */}
-        <header className="flex items-center justify-between h-14 px-4 bg-background border-b border-border z-30 shrink-0">
+        <header className="flex items-center justify-between h-14 px-3 sm:px-4 bg-background border-b border-border z-30 shrink-0">
           {/* Left: Brand name */}
-          <div className="flex items-center gap-2 w-40">
-            <span className="font-bold text-xl tracking-tight text-foreground truncate">{settings.name}</span>
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            {/* Mobile logo mark */}
+            <div className="lg:hidden w-8 h-8 bg-primary rounded-xl flex items-center justify-center overflow-hidden shrink-0">
+              {settings.logoUrl ? (
+                <img src={settings.logoUrl} alt="Logo" className="w-full h-full object-contain p-0.5"
+                  onError={e => { (e.target as HTMLImageElement).style.display = "none"; }} />
+              ) : (
+                <Bike className="w-4 h-4 text-primary-foreground" />
+              )}
+            </div>
+            <span className="font-bold text-base sm:text-xl tracking-tight text-foreground truncate">{settings.name}</span>
           </div>
 
           {/* Center: Cash widget */}
@@ -345,9 +359,9 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           </div>
 
           {/* Right: User + logout */}
-          <div className="flex items-center gap-2 w-48 justify-end">
+          <div className="flex items-center gap-1 sm:gap-2 flex-1 justify-end">
             {user && (
-              <div className="hidden sm:flex flex-col items-end leading-none">
+              <div className="hidden md:flex flex-col items-end leading-none">
                 <span className="text-xs font-semibold text-foreground truncate max-w-[100px]">{user.name}</span>
                 <span className="text-[10px] text-muted-foreground truncate max-w-[100px]">{user.email}</span>
               </div>
@@ -366,27 +380,29 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
         </header>
 
         {/* ── Secondary tab navigation ───────────────────────────────── */}
-        <nav className="flex items-center gap-1 px-4 h-12 border-b border-border bg-background shrink-0">
-          {tabs.map(({ href, label, icon: Icon }) => {
-            const isActive = location === href;
-            return (
-              <Link key={href} href={href}>
-                <span className={cn(
-                  "flex items-center gap-2 px-4 h-9 rounded-lg text-sm font-medium transition-all cursor-pointer",
-                  isActive
-                    ? "text-primary border-b-2 border-primary bg-primary/5"
-                    : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
-                )}>
-                  <Icon className="w-4 h-4" />
-                  {label}
-                </span>
-              </Link>
-            );
-          })}
+        <nav className="flex items-center px-2 sm:px-4 h-11 border-b border-border bg-background shrink-0 overflow-x-auto scrollbar-none">
+          <div className="flex items-center gap-0.5 min-w-max">
+            {tabs.map(({ href, label, icon: Icon }) => {
+              const isActive = location === href;
+              return (
+                <Link key={href} href={href}>
+                  <span className={cn(
+                    "flex items-center gap-1.5 px-3 h-9 rounded-lg text-xs sm:text-sm font-medium transition-all cursor-pointer whitespace-nowrap",
+                    isActive
+                      ? "text-primary border-b-2 border-primary bg-primary/5"
+                      : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+                  )}>
+                    <Icon className="w-3.5 h-3.5 shrink-0" />
+                    {label}
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
         </nav>
 
         {/* ── Page content ───────────────────────────────────────────── */}
-        <main className="flex-1 overflow-y-auto bg-background">
+        <main className="flex-1 overflow-y-auto bg-background pb-16 lg:pb-0">
           <AnimatePresence mode="wait">
             <motion.div
               key={location}
@@ -401,6 +417,132 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           </AnimatePresence>
         </main>
       </div>
+
+      {/* ── Bottom navigation bar (mobile only) ──────────────────────── */}
+      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-background/95 backdrop-blur border-t border-border safe-area-inset-bottom">
+        <div className="flex items-center justify-around h-16 px-1">
+          {bottomNavItems.map(({ href, icon: Icon, label }) => {
+            const isActive = location === href;
+            return (
+              <Link key={href} href={href}>
+                <button className={cn(
+                  "flex flex-col items-center justify-center gap-0.5 px-4 py-1.5 rounded-xl transition-all min-w-[56px]",
+                  isActive ? "text-primary" : "text-muted-foreground"
+                )}>
+                  <div className={cn(
+                    "w-10 h-6 flex items-center justify-center rounded-full transition-all",
+                    isActive && "bg-primary/10"
+                  )}>
+                    <Icon className="w-5 h-5" />
+                  </div>
+                  <span className="text-[10px] font-medium leading-none">{label}</span>
+                </button>
+              </Link>
+            );
+          })}
+
+          {/* "Más" button */}
+          <button
+            onClick={() => setMobileMenuOpen(true)}
+            className={cn(
+              "flex flex-col items-center justify-center gap-0.5 px-4 py-1.5 rounded-xl transition-all min-w-[56px]",
+              mobileMenuOpen ? "text-primary" : "text-muted-foreground"
+            )}
+          >
+            <div className={cn(
+              "w-10 h-6 flex items-center justify-center rounded-full transition-all",
+              mobileMenuOpen && "bg-primary/10"
+            )}>
+              <Menu className="w-5 h-5" />
+            </div>
+            <span className="text-[10px] font-medium leading-none">Más</span>
+          </button>
+        </div>
+      </nav>
+
+      {/* ── Mobile full-menu drawer ───────────────────────────────────── */}
+      <AnimatePresence>
+        {mobileMenuOpen && (
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="lg:hidden fixed inset-0 bg-black/50 z-50 backdrop-blur-sm"
+              onClick={() => setMobileMenuOpen(false)}
+            />
+            <motion.div
+              initial={{ y: "100%" }}
+              animate={{ y: 0 }}
+              exit={{ y: "100%" }}
+              transition={{ type: "spring", damping: 30, stiffness: 300 }}
+              className="lg:hidden fixed bottom-0 left-0 right-0 z-50 bg-background rounded-t-3xl border-t border-border shadow-2xl max-h-[80vh] overflow-y-auto"
+            >
+              {/* Handle */}
+              <div className="flex justify-center pt-3 pb-2">
+                <div className="w-10 h-1 bg-muted-foreground/30 rounded-full" />
+              </div>
+
+              {/* Header */}
+              <div className="flex items-center justify-between px-5 pb-3">
+                <div>
+                  <p className="font-bold text-base">{settings.name}</p>
+                  <p className="text-xs text-muted-foreground">{user?.name} · {user?.role}</p>
+                </div>
+                <button onClick={() => setMobileMenuOpen(false)} className="p-2 rounded-full hover:bg-muted text-muted-foreground">
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* Nav items grid */}
+              <div className="px-4 pb-4 grid grid-cols-3 gap-2">
+                {sidebarIcons.map(({ href, icon: Icon, label }) => {
+                  const isActive = location === href;
+                  return (
+                    <Link key={href} href={href}>
+                      <button
+                        onClick={() => setMobileMenuOpen(false)}
+                        className={cn(
+                          "w-full flex flex-col items-center gap-1.5 py-4 px-2 rounded-2xl transition-all text-center",
+                          isActive
+                            ? "bg-primary text-primary-foreground shadow-md"
+                            : "bg-muted/50 text-foreground hover:bg-muted"
+                        )}
+                      >
+                        <Icon className="w-5 h-5" />
+                        <span className="text-[11px] font-medium leading-tight">{label}</span>
+                      </button>
+                    </Link>
+                  );
+                })}
+              </div>
+
+              {/* Bottom actions */}
+              <div className="border-t border-border mx-4 pt-3 pb-6 flex gap-3">
+                <Link href="/settings" className="flex-1">
+                  <button
+                    onClick={() => setMobileMenuOpen(false)}
+                    className={cn(
+                      "w-full flex items-center justify-center gap-2 py-3 rounded-2xl text-sm font-medium transition-colors",
+                      location === "/settings" ? "bg-primary text-primary-foreground" : "bg-muted text-foreground hover:bg-muted/80"
+                    )}
+                  >
+                    <Settings className="w-4 h-4" />
+                    Configuración
+                  </button>
+                </Link>
+                <button
+                  onClick={() => { setMobileMenuOpen(false); logout(); }}
+                  className="flex-1 flex items-center justify-center gap-2 py-3 rounded-2xl text-sm font-medium bg-red-50 text-red-600 hover:bg-red-100 transition-colors"
+                >
+                  <LogOut className="w-4 h-4" />
+                  Cerrar sesión
+                </button>
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

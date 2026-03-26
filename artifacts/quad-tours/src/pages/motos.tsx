@@ -75,13 +75,13 @@ export default function MotosPage() {
   };
 
   return (
-    <div className="p-6 space-y-6">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+    <div className="p-4 sm:p-6 space-y-4 sm:space-y-6">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div>
-          <h1 className="text-3xl font-display font-bold">Inventario de Motos</h1>
-          <p className="text-muted-foreground mt-1">Gestiona las cuatrimotos y su estado</p>
+          <h1 className="text-2xl sm:text-3xl font-display font-bold">Inventario de Motos</h1>
+          <p className="text-muted-foreground text-sm mt-1">Gestiona las cuatrimotos y su estado</p>
         </div>
-        <button onClick={openNew} className="btn-primary flex items-center gap-2 px-5 py-2.5 bg-primary text-primary-foreground rounded-xl font-medium shadow-lg hover:shadow-xl hover:-translate-y-0.5 transition-all">
+        <button onClick={openNew} className="w-full sm:w-auto flex items-center justify-center gap-2 px-5 py-2.5 bg-primary text-primary-foreground rounded-xl font-medium shadow-lg hover:shadow-xl hover:-translate-y-0.5 transition-all">
           <Plus className="w-5 h-5" /> Nueva Moto
         </button>
       </div>
@@ -100,7 +100,40 @@ export default function MotosPage() {
           </div>
         </div>
         
-        <div className="overflow-x-auto">
+        {/* ── Mobile card list ───────────────────────────────────── */}
+        <div className="sm:hidden divide-y divide-border">
+          {isLoading ? (
+            <div className="py-12 text-center text-muted-foreground text-sm">Cargando motos...</div>
+          ) : filteredMotos?.length === 0 ? (
+            <div className="py-12 text-center text-muted-foreground text-sm">No se encontraron motos.</div>
+          ) : filteredMotos?.map((moto) => (
+            <div key={moto.id} className="flex items-center gap-3 px-4 py-4 hover:bg-muted/30 transition-colors">
+              <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary shrink-0">
+                <Bike className="w-5 h-5" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-foreground truncate">{moto.name}</span>
+                  <BadgeStatus status={moto.status} />
+                </div>
+                <p className="text-xs text-muted-foreground font-mono mt-0.5">{moto.plate}</p>
+                <p className="text-xs text-muted-foreground">{moto.brand} {moto.model}{moto.year ? ` · ${moto.year}` : ""}</p>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <button onClick={() => openEdit(moto)} className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors">
+                  <Edit className="w-4 h-4" />
+                </button>
+                <button onClick={() => { if(confirm('¿Eliminar esta moto?')) deleteMut.mutate({ id: moto.id }) }}
+                  className="p-2 text-rose-600 hover:bg-rose-50 rounded-lg transition-colors">
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* ── Desktop table ──────────────────────────────────────── */}
+        <div className="hidden sm:block overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-muted/40 text-muted-foreground text-sm">
