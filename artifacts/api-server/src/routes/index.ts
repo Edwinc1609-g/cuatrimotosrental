@@ -9,6 +9,7 @@ import cashRouter from "./cash";
 import maintenanceRouter from "./maintenance";
 import paymentMethodsRouter from "./paymentMethods";
 import businessSettingsRouter from "./businessSettings";
+import usersRouter from "./users";
 
 const router: IRouter = Router();
 
@@ -22,5 +23,6 @@ router.use(cashRouter);
 router.use(maintenanceRouter);
 router.use(paymentMethodsRouter);
 router.use(businessSettingsRouter);
+router.use(usersRouter);
 
 export default router;

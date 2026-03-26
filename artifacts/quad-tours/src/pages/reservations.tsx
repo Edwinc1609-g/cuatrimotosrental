@@ -8,16 +8,27 @@ import {
   useListAlliances
 } from "@workspace/api-client-react";
 import type { Reservation } from "@workspace/api-client-react";
-import { Plus, Search, Ticket, Calendar as CalIcon, Clock, ChevronRight, Wallet, Map as MapIcon, Trash2 } from "lucide-react";
+import { Plus, Search, Ticket, Calendar as CalIcon, Clock, ChevronRight, Wallet, Map as MapIcon, Trash2, Compass } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { authFetch } from "@/lib/auth-fetch";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { BadgeStatus } from "@/components/ui/badge-status";
 import { formatCurrency } from "@/lib/utils";
 import { format } from "date-fns";
-import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/hooks/use-toast";
 import { motion, AnimatePresence } from "framer-motion";
+
+type CompanyUser = { id: number; name: string; role: string; active: boolean };
+
+function useCompanyUsers() {
+  const base = (import.meta.env.BASE_URL ?? "").replace(/\/$/, "");
+  return useQuery<CompanyUser[]>({
+    queryKey: ["/api/users"],
+    queryFn: () => authFetch(`${base}/api/users`).then(r => r.json()),
+  });
+}
 
 function formatDuration(minutes: number) {
   const h = Math.floor(minutes / 60);
@@ -97,6 +108,10 @@ export default function ReservationsPage() {
                   <td className="px-6 py-4 text-sm">
                     <p className="font-medium">{res.tourRoute?.name}</p>
                     <p className="text-muted-foreground">Moto: {res.moto?.name}</p>
+                    <p className="text-muted-foreground flex items-center gap-1 mt-0.5">
+                      <Compass className="w-3 h-3" />
+                      {(res as any).guide?.name ?? <span className="italic">Guía no seleccionado</span>}
+                    </p>
                   </td>
                   <td className="px-6 py-4 text-sm">
                     <div className="flex items-center gap-2">
@@ -150,18 +165,26 @@ export default function ReservationsPage() {
 
 function ResDetailPanel({ res, onClose, onDelete }: { res: Reservation, onClose: () => void, onDelete: () => void }) {
   const queryClient = useQueryClient();
+  const { data: users } = useCompanyUsers();
+  const guides = users?.filter(u => u.active) ?? [];
+  const [assigningGuide, setAssigningGuide] = useState(false);
+
   const updateMut = useUpdateReservation({
     mutation: {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: ["/api/reservations"] });
-        onClose();
-        toast({ title: "Estado actualizado" });
+        setAssigningGuide(false);
+        toast({ title: "Reserva actualizada" });
       }
     }
   });
 
   const changeStatus = (status: "pending" | "confirmed" | "completed" | "cancelled") => {
     updateMut.mutate({ id: res.id, data: { status } });
+  };
+
+  const changeGuide = (guideId: string) => {
+    updateMut.mutate({ id: res.id, data: { guideId: guideId ? parseInt(guideId) : null } });
   };
 
   return (
@@ -217,6 +240,36 @@ function ResDetailPanel({ res, onClose, onDelete }: { res: Reservation, onClose:
                   <p className="font-semibold">{res.numPassengers} px</p>
                 </div>
               </div>
+
+              {/* Guide */}
+              <div className="bg-muted/30 rounded-xl p-4 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <Compass className="w-5 h-5 text-primary shrink-0" />
+                  <div>
+                    <p className="text-sm text-muted-foreground">Guía</p>
+                    {(res as any).guide ? (
+                      <p className="font-semibold">{(res as any).guide.name}</p>
+                    ) : (
+                      <p className="text-muted-foreground text-sm italic">Guía no seleccionado</p>
+                    )}
+                  </div>
+                </div>
+                <button onClick={() => setAssigningGuide(!assigningGuide)} className="text-xs px-3 py-1.5 rounded-lg border border-border hover:bg-muted transition-colors text-muted-foreground hover:text-foreground">
+                  {assigningGuide ? "Cancelar" : "Cambiar"}
+                </button>
+              </div>
+              {assigningGuide && (
+                <select
+                  defaultValue={(res as any).guide?.id || ""}
+                  onChange={e => changeGuide(e.target.value)}
+                  className="w-full px-3 py-2 bg-background border border-primary/40 rounded-xl focus:ring-2 focus:ring-primary/20 outline-none text-sm"
+                >
+                  <option value="">Sin guía asignado</option>
+                  {guides.map(g => (
+                    <option key={g.id} value={g.id}>{g.name}</option>
+                  ))}
+                </select>
+              )}
             </div>
           </section>
 
@@ -277,6 +330,7 @@ const resSchema = z.object({
   tourRouteId: z.coerce.number().min(1, "Requerido"),
   motoId: z.coerce.number().min(1, "Requerido"),
   allianceId: z.coerce.number().optional().nullable(),
+  guideId: z.coerce.number().optional().nullable(),
   date: z.string().min(1, "Requerido"),
   startTime: z.string().min(1, "Requerido"),
   numPassengers: z.coerce.number().min(1),
@@ -289,6 +343,8 @@ function ResFormPanel({ onClose }: { onClose: () => void }) {
   const queryClient = useQueryClient();
   const { data: routes } = useListTourRoutes();
   const { data: alliances } = useListAlliances();
+  const { data: users } = useCompanyUsers();
+  const guides = users?.filter(u => u.active && (u.role === "guide" || u.role === "admin" || u.role === "staff")) ?? [];
 
   // Availability state: null = not queried yet, loading = checking, array = results
   const [motoAvailability, setMotoAvailability] = useState<any[] | null>(null);
@@ -441,6 +497,16 @@ function ResFormPanel({ onClose }: { onClose: () => void }) {
           <div className="space-y-4 border-t border-border pt-6">
             <h3 className="font-semibold text-primary flex items-center gap-2"><Wallet className="w-4 h-4"/> Pagos y Alianza</h3>
             
+            <div className="space-y-1.5">
+              <label className="text-sm font-semibold flex items-center gap-2"><Compass className="w-4 h-4 text-primary"/> Guía Asignado</label>
+              <select {...register("guideId")} className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none">
+                <option value="">Sin guía asignado</option>
+                {guides.map(g => (
+                  <option key={g.id} value={g.id}>{g.name}</option>
+                ))}
+              </select>
+            </div>
+
             <div className="space-y-1.5">
               <label className="text-sm font-semibold">Vendido por Alianza (Opcional)</label>
               <select {...register("allianceId")} className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none">

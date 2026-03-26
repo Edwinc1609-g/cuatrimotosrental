@@ -5,6 +5,7 @@ import { tourRoutesTable } from "./tourRoutes";
 import { motosTable } from "./motos";
 import { alliancesTable } from "./alliances";
 import { companiesTable } from "./companies";
+import { usersTable } from "./users";
 
 export const reservationsTable = pgTable("reservations", {
   id: serial("id").primaryKey(),
@@ -16,6 +17,7 @@ export const reservationsTable = pgTable("reservations", {
   tourRouteId: integer("tour_route_id").notNull().references(() => tourRoutesTable.id),
   motoId: integer("moto_id").notNull().references(() => motosTable.id),
   allianceId: integer("alliance_id").references(() => alliancesTable.id),
+  guideId: integer("guide_id").references(() => usersTable.id),
   date: date("date").notNull(),
   startTime: text("start_time").notNull(),
   endTime: text("end_time").notNull(),

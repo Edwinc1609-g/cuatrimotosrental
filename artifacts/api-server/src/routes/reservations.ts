@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { db, reservationsTable, tourRoutesTable, motosTable, alliancesTable, cashSessionsTable, cashTransactionsTable, paymentMethodsTable } from "@workspace/db";
+import { usersTable } from "@workspace/db/schema";
 import { eq, and, gte, lte, sql, ne } from "drizzle-orm";
 import { requireAuth } from "../middleware/auth";
 
@@ -15,7 +16,7 @@ function generateCode(): string {
   return "QT" + Date.now().toString(36).toUpperCase();
 }
 
-function formatReservation(r: any, route?: any, moto?: any, alliance?: any) {
+function formatReservation(r: any, route?: any, moto?: any, alliance?: any, guide?: any) {
   return {
     ...r,
     pendingAmount: (r.totalPrice || 0) - (r.paidAmount || 0),
@@ -24,6 +25,7 @@ function formatReservation(r: any, route?: any, moto?: any, alliance?: any) {
     tourRoute: route ? { ...route, createdAt: route.createdAt?.toISOString?.(), updatedAt: route.updatedAt?.toISOString?.() } : undefined,
     moto: moto ? { ...moto, createdAt: moto.createdAt?.toISOString?.(), available: moto.status === "available" } : undefined,
     alliance: alliance ? { ...alliance, createdAt: alliance.createdAt?.toISOString?.() } : undefined,
+    guide: guide ? { id: guide.id, name: guide.name, email: guide.email, role: guide.role } : null,
   };
 }
 
@@ -44,19 +46,21 @@ router.get("/reservations", requireAuth, async (req, res) => {
     const routes = await db.select().from(tourRoutesTable).where(eq(tourRoutesTable.companyId, cid));
     const motos = await db.select().from(motosTable).where(eq(motosTable.companyId, cid));
     const alliances = await db.select().from(alliancesTable).where(eq(alliancesTable.companyId, cid));
+    const guides = await db.select().from(usersTable).where(eq(usersTable.companyId, cid));
 
     const routeMap = Object.fromEntries(routes.map(r => [r.id, r]));
     const motoMap = Object.fromEntries(motos.map(m => [m.id, m]));
     const allianceMap = Object.fromEntries(alliances.map(a => [a.id, a]));
+    const guideMap = Object.fromEntries(guides.map(g => [g.id, g]));
 
-    res.json(rows.map(r => formatReservation(r, routeMap[r.tourRouteId], motoMap[r.motoId], r.allianceId ? allianceMap[r.allianceId] : undefined)));
+    res.json(rows.map(r => formatReservation(r, routeMap[r.tourRouteId], motoMap[r.motoId], r.allianceId ? allianceMap[r.allianceId] : undefined, r.guideId ? guideMap[r.guideId] : undefined)));
   } catch (err) { req.log.error(err); res.status(500).json({ error: "Internal server error" }); }
 });
 
 router.post("/reservations", requireAuth, async (req, res) => {
   try {
     const cid = req.auth!.companyId;
-    const { clientName, clientEmail, clientPhone, tourRouteId, motoId, allianceId, date, startTime, numPassengers, totalPrice, paidAmount, notes } = req.body;
+    const { clientName, clientEmail, clientPhone, tourRouteId, motoId, allianceId, guideId, date, startTime, numPassengers, totalPrice, paidAmount, notes } = req.body;
 
     const [route] = await db.select().from(tourRoutesTable)
       .where(and(eq(tourRoutesTable.id, tourRouteId), eq(tourRoutesTable.companyId, cid)));
@@ -88,10 +92,18 @@ router.post("/reservations", requireAuth, async (req, res) => {
       if (alliance) { commissionAmount = totalPrice * (alliance.commissionPercent / 100); allianceData = alliance; }
     }
 
+    let guideData;
+    if (guideId) {
+      const [guide] = await db.select().from(usersTable)
+        .where(and(eq(usersTable.id, guideId), eq(usersTable.companyId, cid), eq(usersTable.active, true)));
+      if (guide) guideData = guide;
+    }
+
     const [row] = await db.insert(reservationsTable).values({
       companyId: cid, reservationCode: generateCode(),
       clientName, clientEmail, clientPhone,
       tourRouteId, motoId, allianceId: allianceId || null,
+      guideId: guideData?.id || null,
       date, startTime, endTime, numPassengers: numPassengers || 1,
       totalPrice, paidAmount: paidAmount || 0, commissionAmount, status: "pending", notes,
     }).returning();
@@ -100,7 +112,7 @@ router.post("/reservations", requireAuth, async (req, res) => {
       ? await db.select().from(motosTable).where(and(eq(motosTable.id, motoId), eq(motosTable.companyId, cid)))
       : [undefined];
 
-    res.status(201).json(formatReservation(row, route, moto, allianceData));
+    res.status(201).json(formatReservation(row, route, moto, allianceData, guideData));
   } catch (err) { req.log.error(err); res.status(500).json({ error: "Internal server error" }); }
 });
 
@@ -120,8 +132,11 @@ router.get("/reservations/:id", requireAuth, async (req, res) => {
     const [alliance] = row.allianceId
       ? await db.select().from(alliancesTable).where(and(eq(alliancesTable.id, row.allianceId), eq(alliancesTable.companyId, cid)))
       : [undefined];
+    const [guide] = row.guideId
+      ? await db.select().from(usersTable).where(eq(usersTable.id, row.guideId))
+      : [undefined];
 
-    res.json(formatReservation(row, route, moto, alliance));
+    res.json(formatReservation(row, route, moto, alliance, guide));
   } catch (err) { req.log.error(err); res.status(500).json({ error: "Internal server error" }); }
 });
 
@@ -129,7 +144,7 @@ router.put("/reservations/:id", requireAuth, async (req, res) => {
   try {
     const cid = req.auth!.companyId;
     const id = parseInt(req.params.id);
-    const { clientName, clientEmail, clientPhone, tourRouteId, motoId, allianceId, date, startTime, numPassengers, totalPrice, paidAmount, status, notes } = req.body;
+    const { clientName, clientEmail, clientPhone, tourRouteId, motoId, allianceId, guideId, date, startTime, numPassengers, totalPrice, paidAmount, status, notes } = req.body;
 
     const [existing] = await db.select().from(reservationsTable)
       .where(and(eq(reservationsTable.id, id), eq(reservationsTable.companyId, cid)));
@@ -155,6 +170,14 @@ router.put("/reservations/:id", requireAuth, async (req, res) => {
       }
     }
 
+    let guideData;
+    const guideIdToUse = guideId !== undefined ? (guideId || null) : existing.guideId;
+    if (guideIdToUse) {
+      const [guide] = await db.select().from(usersTable)
+        .where(and(eq(usersTable.id, guideIdToUse), eq(usersTable.companyId, cid)));
+      if (guide) guideData = guide;
+    }
+
     const [row] = await db.update(reservationsTable).set({
       ...(clientName !== undefined && { clientName }),
       ...(clientEmail !== undefined && { clientEmail }),
@@ -162,6 +185,7 @@ router.put("/reservations/:id", requireAuth, async (req, res) => {
       ...(tourRouteId !== undefined && { tourRouteId }),
       ...(motoId !== undefined && { motoId }),
       allianceId: allianceIdToUse,
+      guideId: guideIdToUse,
       ...(date !== undefined && { date }),
       ...(startTime !== undefined && { startTime, endTime }),
       ...(numPassengers !== undefined && { numPassengers }),
@@ -177,7 +201,7 @@ router.put("/reservations/:id", requireAuth, async (req, res) => {
       ? await db.select().from(motosTable).where(and(eq(motosTable.id, motoIdFinal), eq(motosTable.companyId, cid)))
       : [undefined];
 
-    res.json(formatReservation(row, route, moto, allianceData));
+    res.json(formatReservation(row, route, moto, allianceData, guideData));
   } catch (err) { req.log.error(err); res.status(500).json({ error: "Internal server error" }); }
 });
 

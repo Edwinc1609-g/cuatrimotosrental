@@ -98,10 +98,12 @@ Multi-tenant ATV/quad bike tour management system. Supports multiple companies w
 ### Features
 - **Authentication**: JWT-based auth, company codes, 15-day free trial for new companies
 - **Multi-tenant**: Each company's data is fully isolated via `companyId` FK on all tables
-- **Companies & Users**: `companies` and `users` tables; admin role created on register
+- **Companies & Users**: `companies` and `users` tables; roles: admin, guide, staff; admin created on register
+- **User Management**: Full CRUD for company users via `/users` page; role assignment; activate/deactivate
+- **Guide Assignment**: Reservations can have a guide assigned; shown in table and detail panel; "Guía no seleccionado" when none
 - **Cash Register**: Open/close with 2-step close modal (balance per payment method + discrepancy summary)
 - **Calendar**: LobbyPMS-style reservation panel
-- **Modules**: Routes, Motos, Reservations, Alliances, Maintenance, Payment Methods, Business Settings
+- **Modules**: Routes, Motos, Reservations, Alliances, Maintenance, Payment Methods, Business Settings, Users
 
 ### Auth Flow
 1. User enters company code (lookup `/api/auth/lookup-company`)
