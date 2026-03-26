@@ -8,7 +8,7 @@ import {
   useListAlliances
 } from "@workspace/api-client-react";
 import type { Reservation } from "@workspace/api-client-react";
-import { Plus, Search, Ticket, Calendar as CalIcon, Clock, ChevronRight, Wallet, Map as MapIcon, Trash2, Compass, UserPlus, Users, X, ShieldCheck } from "lucide-react";
+import { Plus, Search, Ticket, Calendar as CalIcon, Clock, ChevronRight, Wallet, Map as MapIcon, Trash2, Compass, UserPlus, Users, X, ShieldCheck, Pencil } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { authFetch } from "@/lib/auth-fetch";
 import { useForm } from "react-hook-form";
@@ -61,6 +61,7 @@ export default function ReservationsPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [selectedRes, setSelectedRes] = useState<Reservation | null>(null);
+  const [editingRes, setEditingRes] = useState<Reservation | null>(null);
 
   const deleteMut = useDeleteReservation({
     mutation: {
@@ -166,14 +167,26 @@ export default function ReservationsPage() {
         {isFormOpen && (
           <ResFormPanel onClose={() => setIsFormOpen(false)} />
         )}
-        {selectedRes && (
+        {selectedRes && !editingRes && (
           <ResDetailPanel 
             res={selectedRes} 
-            onClose={() => setSelectedRes(null)} 
+            onClose={() => setSelectedRes(null)}
+            onEdit={() => setEditingRes(selectedRes)}
             onDelete={() => {
               if (confirm("¿Eliminar reserva?")) {
                 deleteMut.mutate({ id: selectedRes.id });
               }
+            }}
+          />
+        )}
+        {editingRes && (
+          <ResEditPanel
+            res={editingRes}
+            onClose={() => setEditingRes(null)}
+            onSaved={(updated) => {
+              setEditingRes(null);
+              setSelectedRes(updated);
+              queryClient.invalidateQueries({ queryKey: ["/api/reservations"] });
             }}
           />
         )}
@@ -182,7 +195,7 @@ export default function ReservationsPage() {
   );
 }
 
-function ResDetailPanel({ res, onClose, onDelete }: { res: Reservation, onClose: () => void, onDelete: () => void }) {
+function ResDetailPanel({ res, onClose, onEdit, onDelete }: { res: Reservation, onClose: () => void, onEdit: () => void, onDelete: () => void }) {
   const queryClient = useQueryClient();
   const { data: users } = useCompanyUsers();
   const { data: passengers, isLoading: loadingPassengers } = usePassengers(res.id);
@@ -243,7 +256,15 @@ function ResDetailPanel({ res, onClose, onDelete }: { res: Reservation, onClose:
             </div>
             <p className="font-mono text-sm text-muted-foreground">{res.reservationCode}</p>
           </div>
-          <button onClick={onClose} className="p-2 text-muted-foreground hover:bg-muted rounded-full">✕</button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={onEdit}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-background hover:bg-muted text-sm font-medium text-foreground transition-colors"
+            >
+              <Pencil className="w-3.5 h-3.5" /> Editar
+            </button>
+            <button onClick={onClose} className="p-2 text-muted-foreground hover:bg-muted rounded-full">✕</button>
+          </div>
         </div>
         
         <div className="flex-1 overflow-y-auto p-6 space-y-8">
@@ -638,6 +659,243 @@ function ResFormPanel({ onClose }: { onClose: () => void }) {
             </button>
           </div>
         </form>
+      </motion.div>
+    </>
+  );
+}
+
+function ResEditPanel({ res, onClose, onSaved }: { res: Reservation; onClose: () => void; onSaved: (updated: any) => void }) {
+  const { data: routes } = useListTourRoutes();
+  const { data: alliances } = useListAlliances();
+  const { data: users } = useCompanyUsers();
+  const guides = users?.filter(u => u.active && (u.role === "guide" || u.role === "admin" || u.role === "staff")) ?? [];
+
+  const [motoAvailability, setMotoAvailability] = useState<any[] | null>(null);
+  const [availabilityLoading, setAvailabilityLoading] = useState(false);
+
+  const { register, handleSubmit, watch, setValue, formState: { errors } } = useForm({
+    defaultValues: {
+      clientName: res.clientName || "",
+      clientPhone: res.clientPhone || "",
+      clientEmail: (res as any).clientEmail || "",
+      tourRouteId: String(res.tourRouteId || ""),
+      motoId: String(res.motoId || ""),
+      date: res.date || "",
+      startTime: res.startTime || "09:00",
+      numPassengers: res.numPassengers || 1,
+      totalPrice: res.totalPrice || 0,
+      status: res.status || "pending",
+      guideId: String((res as any).guide?.id || (res as any).guideId || ""),
+      allianceId: String(res.allianceId || ""),
+      notes: res.notes || "",
+    }
+  });
+
+  const watchDate = watch("date");
+  const watchStartTime = watch("startTime");
+  const watchRouteId = watch("tourRouteId");
+
+  useEffect(() => {
+    const routeId = parseInt(watchRouteId);
+    const route = routes?.find(r => r.id === routeId);
+    if (!watchDate || !watchStartTime || !route) { setMotoAvailability(null); return; }
+    setAvailabilityLoading(true);
+    authFetch(`/api/motos/availability?date=${watchDate}&startTime=${watchStartTime}&durationMinutes=${route.durationMinutes}&excludeReservationId=${res.id}`)
+      .then(data => { setMotoAvailability(Array.isArray(data) ? data : []); setAvailabilityLoading(false); })
+      .catch(() => { setMotoAvailability([]); setAvailabilityLoading(false); });
+  }, [watchDate, watchStartTime, watchRouteId, routes]);
+
+  const handleRouteChange = (e: any) => {
+    const rId = parseInt(e.target.value);
+    const route = routes?.find(r => r.id === rId);
+    if (route) setValue("totalPrice", route.priceBase);
+  };
+
+  const updateMut = useUpdateReservation({
+    mutation: {
+      onSuccess: (data: any) => {
+        toast({ title: "Reserva actualizada", description: "Los cambios se guardaron correctamente." });
+        onSaved(data);
+      },
+      onError: (err: any) => {
+        const msg = err?.response?.data?.error || err?.message || "Error al guardar";
+        toast({ title: "Error", description: msg, variant: "destructive" });
+      }
+    }
+  });
+
+  const onSubmit = (data: any) => {
+    updateMut.mutate({
+      id: res.id,
+      data: {
+        clientName: data.clientName,
+        clientPhone: data.clientPhone || undefined,
+        clientEmail: data.clientEmail || undefined,
+        tourRouteId: data.tourRouteId ? parseInt(data.tourRouteId) : undefined,
+        motoId: data.motoId ? parseInt(data.motoId) : null,
+        date: data.date,
+        startTime: data.startTime,
+        numPassengers: parseInt(data.numPassengers),
+        totalPrice: parseFloat(data.totalPrice),
+        status: data.status,
+        guideId: data.guideId ? parseInt(data.guideId) : null,
+        allianceId: data.allianceId ? parseInt(data.allianceId) : null,
+        notes: data.notes || null,
+      }
+    });
+  };
+
+  return (
+    <>
+      <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-black/40 z-40 backdrop-blur-sm" onClick={onClose} />
+      <motion.div initial={{ x: "100%" }} animate={{ x: 0 }} exit={{ x: "100%" }} transition={{ type: "spring", damping: 25, stiffness: 200 }} className="fixed inset-y-0 right-0 w-full max-w-md bg-card border-l border-border shadow-2xl z-50 flex flex-col">
+        <div className="p-6 border-b border-border bg-muted/10 flex justify-between items-center">
+          <div>
+            <div className="flex items-center gap-2 mb-0.5">
+              <Pencil className="w-5 h-5 text-primary" />
+              <h2 className="text-xl font-display font-bold">Editar Reserva</h2>
+            </div>
+            <p className="font-mono text-xs text-muted-foreground">{res.reservationCode}</p>
+          </div>
+          <button onClick={onClose} className="p-2 text-muted-foreground hover:bg-muted rounded-full">✕</button>
+        </div>
+
+        <form onSubmit={handleSubmit(onSubmit)} className="flex-1 overflow-y-auto p-6 space-y-6 pb-28">
+
+          {/* Cliente */}
+          <div className="space-y-4">
+            <h3 className="font-semibold text-primary flex items-center gap-2"><Ticket className="w-4 h-4"/> Datos del Cliente</h3>
+            <div className="space-y-1.5">
+              <label className="text-sm font-semibold">Titular de la Reserva <span className="text-rose-500">*</span></label>
+              <input {...register("clientName", { required: true })} placeholder="Nombre completo" className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none" />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <label className="text-sm font-semibold">Teléfono</label>
+                <input {...register("clientPhone")} className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none" />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-semibold">Correo</label>
+                <input {...register("clientEmail")} type="email" className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none" />
+              </div>
+            </div>
+          </div>
+
+          {/* Tour */}
+          <div className="space-y-4 border-t border-border pt-6">
+            <h3 className="font-semibold text-primary flex items-center gap-2"><MapIcon className="w-4 h-4"/> Tour y Asignación</h3>
+
+            <div className="space-y-1.5">
+              <label className="text-sm font-semibold">Ruta</label>
+              <select {...register("tourRouteId")} onChange={(e) => { register("tourRouteId").onChange(e); handleRouteChange(e); }} className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none">
+                <option value="">Selecciona ruta...</option>
+                {routes?.filter(r => r.active || r.id === res.tourRouteId).map(r => (
+                  <option key={r.id} value={r.id}>{r.name} ({formatDuration(r.durationMinutes)})</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-sm font-semibold flex items-center gap-2">
+                Moto
+                {availabilityLoading && <span className="text-xs text-muted-foreground animate-pulse">Verificando...</span>}
+                {motoAvailability && !availabilityLoading && (
+                  <span className="text-xs text-emerald-600">{motoAvailability.filter((m: any) => m.available).length} disponibles</span>
+                )}
+              </label>
+              <select {...register("motoId")} className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none">
+                <option value="">Sin moto asignada</option>
+                {(motoAvailability ?? []).map((m: any) => {
+                  const label = [m.name, m.plate && m.plate !== "NO TIENE" ? m.plate : null].filter(Boolean).join(" · ");
+                  const busyLabel = m.busyReason === "reserved" ? "OCUPADA" : m.busyReason === "maintenance" ? "Mantenimiento" : null;
+                  return (
+                    <option key={m.id} value={m.id} disabled={!m.available}>
+                      {m.available ? `✓ ${label}` : `✗ ${label}${busyLabel ? ` — ${busyLabel}` : ""}`}
+                    </option>
+                  );
+                })}
+              </select>
+              <p className="text-xs text-muted-foreground">Cambia fecha/ruta para actualizar disponibilidad</p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label className="text-sm font-semibold">Fecha</label>
+                <input type="date" {...register("date")} className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none" />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-semibold">Hora Inicio</label>
+                <input type="time" {...register("startTime")} className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none" />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label className="text-sm font-semibold">Pasajeros</label>
+                <input type="number" min="1" {...register("numPassengers")} className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none" />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-semibold">Estado</label>
+                <select {...register("status")} className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none">
+                  <option value="pending">Pendiente</option>
+                  <option value="confirmed">Confirmada</option>
+                  <option value="completed">Completada</option>
+                  <option value="cancelled">Cancelada</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          {/* Pagos y extras */}
+          <div className="space-y-4 border-t border-border pt-6">
+            <h3 className="font-semibold text-primary flex items-center gap-2"><Wallet className="w-4 h-4"/> Pagos y Extras</h3>
+
+            <div className="space-y-1.5">
+              <label className="text-sm font-semibold flex items-center gap-2"><Compass className="w-4 h-4 text-primary"/> Guía Asignado</label>
+              <select {...register("guideId")} className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none">
+                <option value="">Sin guía asignado</option>
+                {guides.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-sm font-semibold">Alianza</label>
+              <select {...register("allianceId")} className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none">
+                <option value="">Directo (Ninguna)</option>
+                {alliances?.filter(a => a.active || a.id === res.allianceId).map(a => (
+                  <option key={a.id} value={a.id}>{a.name} ({a.commissionPercent}% com.)</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-sm font-semibold">Valor Total</label>
+              <input type="number" {...register("totalPrice")} className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none font-bold text-primary" />
+            </div>
+          </div>
+
+          {/* Notas */}
+          <div className="space-y-4 border-t border-border pt-6">
+            <div className="space-y-1.5">
+              <label className="text-sm font-semibold">Notas</label>
+              <textarea {...register("notes")} rows={3} className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none" />
+            </div>
+          </div>
+        </form>
+
+        {/* Footer fixed */}
+        <div className="shrink-0 p-4 bg-background border-t border-border flex gap-3">
+          <button onClick={onClose} type="button" className="flex-1 py-2.5 border border-border rounded-xl text-sm font-medium text-muted-foreground hover:bg-muted transition-colors">
+            Cancelar
+          </button>
+          <button
+            disabled={updateMut.isPending}
+            onClick={handleSubmit(onSubmit)}
+            className="flex-2 flex-1 py-2.5 bg-primary text-primary-foreground rounded-xl text-sm font-bold hover:bg-primary/90 transition-all disabled:opacity-50 flex items-center justify-center gap-2"
+          >
+            {updateMut.isPending ? <><X className="w-4 h-4 animate-spin" /> Guardando...</> : <><Pencil className="w-4 h-4" /> Guardar cambios</>}
+          </button>
+        </div>
       </motion.div>
     </>
   );
