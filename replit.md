@@ -102,7 +102,7 @@ Multi-tenant ATV/quad bike tour management system. Supports multiple companies w
 - **User Management**: Full CRUD for company users via `/users` page; role assignment; activate/deactivate
 - **Guide Assignment**: Reservations can have a guide assigned; shown in table and detail panel; "Guía no seleccionado" when none
 - **Reservation Passengers**: `reservation_passengers` table; full CRUD via `/api/reservations/:id/passengers`; UI in detail panel with add/remove form for health insurance purposes; "Titular de la Reserva" label for the main client
-- **Dashboard**: Recharts AreaChart (income vs expenses 7d/30d toggle), 4 KPI cards with trend vs previous month, powered by `/api/dashboard/stats`
+- **Dashboard**: Redesigned (inspired by Donezo style) — 4 KPI cards (Tours hoy highlighted in primary, Reservas mes, Clientes nuevos, Ingresos mes), "Actividad Semanal" Recharts BarChart (7-day reservations, today highlighted in primary), "Próximo tour hoy" panel, "Últimas Reservas" list, caja status card, "Estado de Flota" moto list (available/in_use/maintenance). API: `/api/dashboard/stats` now returns weeklyReservations, upcomingToday, statusBreakdown, fleet, recentReservations. Note: maintenanceRecordsTable has no companyId — filter via JOIN with motosTable
 - **Cash Register**: Open/close with 2-step close modal (balance per payment method + discrepancy summary)
 - **Calendar**: LobbyPMS-style reservation panel
 - **Modules**: Routes, Motos, Reservations, Alliances, Maintenance, Payment Methods, Business Settings, Users
