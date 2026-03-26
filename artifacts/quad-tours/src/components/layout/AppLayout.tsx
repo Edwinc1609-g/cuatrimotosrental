@@ -33,6 +33,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useGetCurrentCashSession, useOpenCashSession } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { CloseCashModal } from "@/components/ui/close-cash-modal";
+import { useBusinessSettings } from "@/contexts/BusinessSettingsContext";
 
 function formatCOP(amount: number) {
   return new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 }).format(amount);
@@ -246,8 +247,18 @@ function CashWidget() {
 // ─── Main layout ──────────────────────────────────────────────────────────
 export function AppLayout({ children }: { children: React.ReactNode }) {
   const [location] = useLocation();
+  const { settings } = useBusinessSettings();
 
   const tabs = sectionTabs[location] || sectionTabs["/"];
+
+  // Generate 2-letter initials from business name
+  const initials = settings.name
+    .split(/\s+/)
+    .map(w => w[0])
+    .filter(Boolean)
+    .slice(0, 2)
+    .join("")
+    .toUpperCase() || "QT";
 
   return (
     <div className="flex h-screen bg-background text-foreground overflow-hidden">
@@ -255,11 +266,18 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
       {/* ── Narrow icon-only left sidebar ─────────────────────────────── */}
       <aside className="hidden lg:flex flex-col w-16 bg-sidebar border-r border-sidebar-border z-20 items-center py-3 gap-1">
         {/* Logo mark */}
-        <div className="mb-4 mt-1">
-          <div className="w-9 h-9 bg-primary rounded-xl flex items-center justify-center">
-            <Bike className="w-5 h-5 text-primary-foreground" />
+        <Link href="/">
+          <div className="mb-4 mt-1 cursor-pointer" title={settings.name}>
+            <div className="w-9 h-9 bg-primary rounded-xl flex items-center justify-center overflow-hidden">
+              {settings.logoUrl ? (
+                <img src={settings.logoUrl} alt="Logo" className="w-full h-full object-contain p-0.5"
+                  onError={e => { (e.target as HTMLImageElement).style.display = "none"; }} />
+              ) : (
+                <Bike className="w-5 h-5 text-primary-foreground" />
+              )}
+            </div>
           </div>
-        </div>
+        </Link>
 
         {sidebarIcons.map(({ href, icon: Icon, label }) => {
           const isActive = location === href;
@@ -282,11 +300,27 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
 
         {/* Bottom settings */}
         <div className="mt-auto flex flex-col items-center gap-1">
-          <button title="Configuración" className="w-10 h-10 rounded-xl flex items-center justify-center text-sidebar-foreground/50 hover:bg-sidebar-accent hover:text-sidebar-foreground transition-all">
-            <Settings className="w-4.5 h-4.5" />
-          </button>
-          <div className="w-9 h-9 bg-primary/10 rounded-xl flex items-center justify-center text-primary font-bold text-sm cursor-pointer hover:bg-primary/20 transition-all">
-            QT
+          <Link href="/settings">
+            <span
+              title="Configuración del establecimiento"
+              className={cn(
+                "w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer",
+                location === "/settings"
+                  ? "bg-primary text-primary-foreground shadow-md"
+                  : "text-sidebar-foreground/50 hover:bg-sidebar-accent hover:text-sidebar-foreground"
+              )}
+            >
+              <Settings className="w-4.5 h-4.5" />
+            </span>
+          </Link>
+          <div
+            title={settings.name}
+            className="w-9 h-9 bg-primary/10 rounded-xl flex items-center justify-center text-primary font-bold text-xs cursor-pointer hover:bg-primary/20 transition-all overflow-hidden"
+          >
+            {settings.logoUrl ? (
+              <img src={settings.logoUrl} alt="Logo" className="w-full h-full object-contain p-0.5"
+                onError={e => { (e.target as HTMLImageElement).style.display = "none"; }} />
+            ) : initials}
           </div>
         </div>
       </aside>
@@ -298,7 +332,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
         <header className="flex items-center justify-between h-14 px-4 bg-background border-b border-border z-30 shrink-0">
           {/* Left: Brand name */}
           <div className="flex items-center gap-2 w-40">
-            <span className="font-bold text-xl tracking-tight text-foreground">QuadTours</span>
+            <span className="font-bold text-xl tracking-tight text-foreground truncate">{settings.name}</span>
           </div>
 
           {/* Center: Cash widget */}
@@ -314,8 +348,11 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             <button className="w-9 h-9 rounded-xl flex items-center justify-center text-muted-foreground hover:bg-muted transition-colors relative">
               <Bell className="w-4.5 h-4.5" />
             </button>
-            <div className="w-9 h-9 bg-primary rounded-xl flex items-center justify-center text-primary-foreground text-xs font-bold cursor-pointer ml-1">
-              QT
+            <div className="w-9 h-9 bg-primary rounded-xl flex items-center justify-center text-primary-foreground text-xs font-bold cursor-pointer ml-1 overflow-hidden" title={settings.name}>
+              {settings.logoUrl ? (
+                <img src={settings.logoUrl} alt="Logo" className="w-full h-full object-contain p-0.5"
+                  onError={e => { (e.target as HTMLImageElement).style.display = "none"; }} />
+              ) : initials}
             </div>
           </div>
         </header>
