@@ -13,6 +13,7 @@ import usersRouter from "./users";
 import passengersRouter from "./passengers";
 import dashboardRouter from "./dashboard";
 import clientsRouter from "./clients";
+import migrationRouter from "./migration";
 
 const router: IRouter = Router();
 
@@ -30,5 +31,6 @@ router.use(usersRouter);
 router.use(passengersRouter);
 router.use(dashboardRouter);
 router.use(clientsRouter);
+router.use(migrationRouter);
 
 export default router;
