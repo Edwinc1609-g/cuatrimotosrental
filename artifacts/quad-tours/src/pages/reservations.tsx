@@ -245,6 +245,8 @@ function ResDetailPanel({ res, onClose, onEdit, onDelete }: { res: Reservation, 
   const [showAddPassenger, setShowAddPassenger] = useState(false);
   const [showPayModal, setShowPayModal] = useState(false);
   const [payStats, setPayStats] = useState({ paidAmount: res.paidAmount, pendingAmount: res.pendingAmount ?? (res.totalPrice - res.paidAmount) });
+  const [commissionPaid, setCommissionPaid] = useState<boolean>(!!(res as any).commissionPaid);
+  const [payingCommission, setPayingCommission] = useState(false);
 
   const addPassengerMut = useMutation({
     mutationFn: (data: any) => authFetch(`/api/reservations/${res.id}/passengers`, {
@@ -410,10 +412,52 @@ function ResDetailPanel({ res, onClose, onEdit, onDelete }: { res: Reservation, 
                 </div>
               )}
             </div>
-            {res.alliance && (
-              <div className="mt-4 p-3 bg-indigo-50 border border-indigo-100 rounded-xl text-sm">
-                <span className="font-semibold text-indigo-800">Alianza: {res.alliance.name}</span>
-                <p className="text-indigo-600 mt-1">Comisión estimada: {formatCurrency(res.commissionAmount)} ({res.alliance.commissionPercent}%)</p>
+            {res.alliance && res.commissionAmount > 0 && (
+              <div className="mt-4 p-4 bg-indigo-50 border border-indigo-100 rounded-xl space-y-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="font-semibold text-indigo-800 text-sm">{res.alliance.name}</p>
+                    <p className="text-indigo-600 text-sm mt-0.5">
+                      Comisión {res.alliance.commissionPercent}% — {formatCurrency(res.commissionAmount)}
+                    </p>
+                  </div>
+                  {commissionPaid ? (
+                    <span className="flex items-center gap-1 text-xs font-bold text-emerald-600 bg-emerald-50 border border-emerald-200 rounded-full px-2.5 py-1">
+                      <ShieldCheck className="w-3.5 h-3.5" /> Pagada
+                    </span>
+                  ) : (
+                    <span className="flex items-center gap-1 text-xs font-bold text-amber-600 bg-amber-50 border border-amber-200 rounded-full px-2.5 py-1">
+                      Pendiente
+                    </span>
+                  )}
+                </div>
+                {!commissionPaid && (
+                  <button
+                    onClick={async () => {
+                      if (!confirm(`¿Registrar pago de comisión de ${formatCurrency(res.commissionAmount)} a ${res.alliance?.name}? Esto creará un egreso en caja.`)) return;
+                      setPayingCommission(true);
+                      try {
+                        await authFetch(`/api/reservations/${res.id}/pay-commission`, { method: "POST", body: JSON.stringify({ paidBy: "Operador" }) });
+                        setCommissionPaid(true);
+                        queryClient.invalidateQueries({ queryKey: ["/api/reservations"] });
+                        toast({ title: `Comisión de ${formatCurrency(res.commissionAmount)} pagada a ${res.alliance?.name}` });
+                      } catch (e: any) {
+                        if (e.message === "NO_CASH_SESSION") {
+                          toast({ title: "Caja cerrada", description: "Abre la caja antes de registrar el pago de comisión", variant: "destructive" });
+                        } else {
+                          toast({ title: "Error", description: e.message, variant: "destructive" });
+                        }
+                      } finally {
+                        setPayingCommission(false);
+                      }
+                    }}
+                    disabled={payingCommission}
+                    className="w-full py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-bold transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+                  >
+                    <CreditCard className="w-4 h-4" />
+                    {payingCommission ? "Registrando..." : `Pagar comisión a ${res.alliance.name}`}
+                  </button>
+                )}
               </div>
             )}
           </section>

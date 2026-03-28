@@ -1,4 +1,4 @@
-import { pgTable, serial, text, integer, real, timestamp, date } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, real, timestamp, date, boolean } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { tourRoutesTable } from "./tourRoutes";
@@ -25,6 +25,8 @@ export const reservationsTable = pgTable("reservations", {
   totalPrice: real("total_price").notNull(),
   paidAmount: real("paid_amount").notNull().default(0),
   commissionAmount: real("commission_amount").notNull().default(0),
+  commissionPaid: boolean("commission_paid").notNull().default(false),
+  commissionPaidAt: timestamp("commission_paid_at"),
   status: text("status").notNull().default("pending"),
   notes: text("notes"),
   createdAt: timestamp("created_at").notNull().defaultNow(),

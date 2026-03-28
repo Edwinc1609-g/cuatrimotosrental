@@ -298,4 +298,55 @@ router.get("/reservations/:id/payments", requireAuth, async (req, res) => {
   } catch (err) { req.log.error(err); res.status(500).json({ error: "Internal server error" }); }
 });
 
+// POST /reservations/:id/pay-commission — pay the alliance commission for a reservation
+router.post("/reservations/:id/pay-commission", requireAuth, async (req, res) => {
+  try {
+    const cid = req.auth!.companyId;
+    const id = parseInt(req.params.id);
+    const { paidBy } = req.body;
+
+    const [reservation] = await db.select().from(reservationsTable)
+      .where(and(eq(reservationsTable.id, id), eq(reservationsTable.companyId, cid)));
+    if (!reservation) return res.status(404).json({ error: "Reservation not found" });
+    if (!reservation.allianceId) return res.status(400).json({ error: "Esta reserva no tiene alianza asociada" });
+    if ((reservation as any).commissionPaid) return res.status(400).json({ error: "La comisión ya fue pagada" });
+    if (!reservation.commissionAmount || reservation.commissionAmount <= 0) return res.status(400).json({ error: "Esta reserva no tiene comisión pendiente" });
+
+    const [session] = await db.select().from(cashSessionsTable)
+      .where(and(eq(cashSessionsTable.companyId, cid), eq(cashSessionsTable.status, "open")));
+    if (!session) return res.status(400).json({ error: "NO_CASH_SESSION" });
+
+    const [alliance] = await db.select().from(alliancesTable)
+      .where(and(eq(alliancesTable.id, reservation.allianceId), eq(alliancesTable.companyId, cid)));
+
+    const [tx] = await db.insert(cashTransactionsTable).values({
+      cashSessionId: session.id,
+      type: "expense",
+      category: "alliance_commission",
+      description: `Comisión ${alliance?.name || "alianza"} — Reserva ${reservation.reservationCode}`,
+      amount: reservation.commissionAmount,
+      reservationId: id,
+      allianceId: reservation.allianceId,
+      commissionAmount: reservation.commissionAmount,
+      createdBy: paidBy || "Sistema",
+    }).returning();
+
+    await db.update(cashSessionsTable)
+      .set({ totalExpenses: (session.totalExpenses || 0) + reservation.commissionAmount })
+      .where(eq(cashSessionsTable.id, session.id));
+
+    const [updated] = await db.update(reservationsTable)
+      .set({ commissionPaid: true, commissionPaidAt: new Date() } as any)
+      .where(eq(reservationsTable.id, id)).returning();
+
+    const [route] = await db.select().from(tourRoutesTable).where(eq(tourRoutesTable.id, updated.tourRouteId));
+    const [moto] = updated.motoId ? await db.select().from(motosTable).where(eq(motosTable.id, updated.motoId)) : [undefined];
+
+    res.status(201).json({
+      transaction: { ...tx, createdAt: tx.createdAt?.toISOString?.() || tx.createdAt },
+      reservation: formatReservation(updated, route, moto, alliance),
+    });
+  } catch (err) { req.log.error(err); res.status(500).json({ error: "Internal server error" }); }
+});
+
 export default router;
