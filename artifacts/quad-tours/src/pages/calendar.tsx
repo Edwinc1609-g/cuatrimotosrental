@@ -72,7 +72,7 @@ export default function CalendarPage() {
 
   const days = eachDayOfInterval({ start: startDate, end: endDate });
 
-  const { data: reservations, isLoading: loadingRes, refetch } = useListReservations({
+  const { data: reservations, isLoading: loadingRes, isFetching: fetchingRes, refetch } = useListReservations({
     startDate: format(startDate, "yyyy-MM-dd"),
     endDate: format(endDate, "yyyy-MM-dd"),
   });
@@ -179,8 +179,13 @@ export default function CalendarPage() {
           </button>
         </div>
 
-        <button onClick={() => refetch()} className="p-1.5 border border-border rounded-lg hover:bg-muted transition-colors" title="Actualizar">
-          <RefreshCw className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-muted-foreground" />
+        <button
+          onClick={() => refetch()}
+          disabled={fetchingRes}
+          className="p-1.5 border border-border rounded-lg hover:bg-muted transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+          title="Actualizar calendario"
+        >
+          <RefreshCw className={cn("w-3.5 h-3.5 sm:w-4 sm:h-4 text-muted-foreground transition-transform", fetchingRes && "animate-spin")} />
         </button>
 
         <Link href="/reservations">
