@@ -9,7 +9,7 @@ import {
   ChevronLeft, ChevronRight, ChevronFirst, ChevronLast,
   CalendarDays, RefreshCw, Plus, Search, Map as MapIcon,
   ArrowLeft, Receipt, StickyNote, Info, Bike as BikeIcon, Clock, Users, Calendar as CalIcon, XCircle,
-  ShieldCheck, UserPlus, X, CheckCircle2, Building2
+  ShieldCheck, UserPlus, X, CheckCircle2, Building2, Layers, ChevronDown
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { authFetch } from "@/lib/auth-fetch";
@@ -36,6 +36,16 @@ const STATUS_LABELS: Record<string, string> = {
   pending: "Pen", confirmed: "Con", completed: "Com", cancelled: "Can"
 };
 
+function groupByStartTime(reservations: any[]): Map<string, any[]> {
+  const groups = new Map<string, any[]>();
+  for (const res of reservations) {
+    const key = res.startTime || "00:00";
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key)!.push(res);
+  }
+  return new Map([...groups.entries()].sort((a, b) => a[0].localeCompare(b[0])));
+}
+
 export default function CalendarPage() {
   const { settings: bizSettings } = useBusinessSettings();
   const paymentColors = {
@@ -48,6 +58,12 @@ export default function CalendarPage() {
   const [view, setView] = useState<"7" | "14" | "30">("14");
   const [search, setSearch] = useState("");
   const [selectedReservation, setSelectedReservation] = useState<any>(null);
+  const [selectedGroup, setSelectedGroup] = useState<{
+    reservations: any[];
+    routeName: string;
+    date: Date;
+    startTime: string;
+  } | null>(null);
 
   const numDays = parseInt(view);
   const startDate = anchorDate;
@@ -294,31 +310,75 @@ export default function CalendarPage() {
                     )}
                     style={{ width: 80, minHeight: 64 }}
                   >
-                    {cellReservations.map(res => {
-                      const moto = res.motoId ? getMotoForReservation(res.motoId) : null;
-                      const { bg, cancelled } = getPaymentColor(res, paymentColors);
-                      const alliance = (res as any).alliance;
-                      const commission = (res as any).commissionAmount ?? (alliance ? res.totalPrice * (alliance.commissionPercent / 100) : 0);
+                    {Array.from(groupByStartTime(cellReservations).entries()).map(([startTime, group]) => {
+                      if (group.length === 1) {
+                        // ── Single reservation chip ────────────────────────
+                        const res = group[0];
+                        const moto = res.motoId ? getMotoForReservation(res.motoId) : null;
+                        const { bg, cancelled } = getPaymentColor(res, paymentColors);
+                        const alliance = (res as any).alliance;
+                        const commission = (res as any).commissionAmount ?? (alliance ? res.totalPrice * (alliance.commissionPercent / 100) : 0);
+                        return (
+                          <button
+                            key={res.id}
+                            onClick={() => setSelectedReservation(res)}
+                            className={cn(
+                              "w-full text-left rounded px-1.5 py-1 text-[10px] font-semibold leading-tight transition-opacity hover:opacity-80 text-white",
+                              cancelled && "line-through opacity-60"
+                            )}
+                            style={{ backgroundColor: bg }}
+                            title={`${res.clientName} — ${res.startTime}${moto ? ` · ${moto.name}` : ""}${alliance ? ` · 🏨 ${alliance.name} (comisión: ${formatCurrency(commission)})` : ""}`}
+                          >
+                            <div className="truncate font-bold">{res.clientName.split(" ")[0]}</div>
+                            <div className="truncate opacity-90">{res.startTime}</div>
+                            {moto && <div className="truncate opacity-80 text-[9px]">{moto.name}</div>}
+                            {alliance && (
+                              <div className="flex items-center gap-0.5 mt-0.5 text-[9px] opacity-95 bg-black/20 rounded px-0.5">
+                                <Building2 className="w-2 h-2 shrink-0" />
+                                <span className="truncate font-bold">{formatCurrency(commission)}</span>
+                              </div>
+                            )}
+                          </button>
+                        );
+                      }
+
+                      // ── Group chip (2+ reservations at same time) ────────
+                      const totalPax = group.reduce((s, r) => s + (r.numPassengers || 0), 0);
+                      const colors = group.slice(0, 3).map(r => getPaymentColor(r, paymentColors).bg);
+                      const hasAlliance = group.some(r => (r as any).alliance);
                       return (
                         <button
-                          key={res.id}
-                          onClick={() => setSelectedReservation(res)}
-                          className={cn(
-                            "w-full text-left rounded px-1.5 py-1 text-[10px] font-semibold leading-tight transition-opacity hover:opacity-80 text-white",
-                            cancelled && "line-through opacity-60"
-                          )}
-                          style={{ backgroundColor: bg }}
-                          title={`${res.clientName} — ${res.startTime}${moto ? ` · ${moto.name}` : ""}${alliance ? ` · 🏨 ${alliance.name} (comisión: ${formatCurrency(commission)})` : ""}`}
+                          key={startTime}
+                          onClick={() => setSelectedGroup({
+                            reservations: group,
+                            routeName: route.name,
+                            date: day,
+                            startTime,
+                          })}
+                          className="w-full text-left rounded overflow-hidden text-[10px] font-semibold leading-tight transition-all hover:opacity-80 hover:scale-[1.02] text-white shadow-sm"
+                          style={{ background: `linear-gradient(135deg, ${colors[0]} 0%, ${colors[colors.length - 1]} 100%)` }}
+                          title={`${group.length} reservas · ${startTime} · ${totalPax} pax`}
                         >
-                          <div className="truncate font-bold">{res.clientName.split(" ")[0]}</div>
-                          <div className="truncate opacity-90">{res.startTime}</div>
-                          {moto && <div className="truncate opacity-80 text-[9px]">{moto.name}</div>}
-                          {alliance && (
-                            <div className="flex items-center gap-0.5 mt-0.5 text-[9px] opacity-95 bg-black/20 rounded px-0.5">
-                              <Building2 className="w-2 h-2 shrink-0" />
-                              <span className="truncate font-bold">{formatCurrency(commission)}</span>
+                          <div className="px-1.5 pt-1 pb-0.5">
+                            <div className="flex items-center justify-between gap-0.5">
+                              <span className="font-bold truncate">{startTime}</span>
+                              {hasAlliance && <Building2 className="w-2 h-2 shrink-0 opacity-90" />}
                             </div>
-                          )}
+                            <div className="flex items-center gap-0.5 opacity-95">
+                              <Layers className="w-2 h-2 shrink-0" />
+                              <span>{group.length} res.</span>
+                            </div>
+                            <div className="flex items-center gap-0.5 opacity-80 text-[9px]">
+                              <Users className="w-2 h-2 shrink-0" />
+                              <span>{totalPax} pax</span>
+                            </div>
+                          </div>
+                          {/* Color bar showing payment statuses */}
+                          <div className="flex h-1">
+                            {colors.map((c, i) => (
+                              <div key={i} className="flex-1" style={{ backgroundColor: c, opacity: 0.7 }} />
+                            ))}
+                          </div>
                         </button>
                       );
                     })}
@@ -334,6 +394,22 @@ export default function CalendarPage() {
           ))}
         </div>
       </div>
+
+      {/* ── Group panel ───────────────────────────────────────────── */}
+      <AnimatePresence>
+        {selectedGroup && (
+          <GroupPanel
+            group={selectedGroup}
+            motos={motos || []}
+            paymentColors={paymentColors}
+            onClose={() => setSelectedGroup(null)}
+            onSelectReservation={(res) => {
+              setSelectedGroup(null);
+              setSelectedReservation(res);
+            }}
+          />
+        )}
+      </AnimatePresence>
 
       {/* ── Reservation detail panel ──────────────────────────────── */}
       <AnimatePresence>
@@ -352,6 +428,163 @@ export default function CalendarPage() {
   );
 }
 
+
+// ── GroupPanel ────────────────────────────────────────────────────────────────
+function GroupPanel({ group, motos, paymentColors, onClose, onSelectReservation }: {
+  group: { reservations: any[]; routeName: string; date: Date; startTime: string };
+  motos: any[];
+  paymentColors: { colorNoPago: string; colorAnticipo: string; colorPagado: string };
+  onClose: () => void;
+  onSelectReservation: (res: any) => void;
+}) {
+  const { reservations, routeName, date, startTime } = group;
+  const totalPax = reservations.reduce((s, r) => s + (r.numPassengers || 0), 0);
+  const totalRevenue = reservations.reduce((s, r) => s + (r.totalPrice || 0), 0);
+  const totalPaid = reservations.reduce((s, r) => s + (r.paidAmount || 0), 0);
+  const totalCommission = reservations.reduce((s, r) => s + ((r as any).commissionAmount || 0), 0);
+
+  function getMoto(motoId: number) {
+    return motos.find(m => m.id === motoId);
+  }
+
+  function payLabel(res: any) {
+    const paid = Number(res.paidAmount ?? 0);
+    const total = Number(res.totalPrice ?? 0);
+    if (res.status === "cancelled") return { label: "Cancelada", color: "#ef4444" };
+    if (paid <= 0) return { label: "Sin pago", color: paymentColors.colorNoPago };
+    if (total > 0 && paid >= total) return { label: "Pagado", color: paymentColors.colorPagado };
+    return { label: "Anticipo", color: paymentColors.colorAnticipo };
+  }
+
+  return (
+    <motion.div
+      initial={{ x: "100%" }}
+      animate={{ x: 0 }}
+      exit={{ x: "100%" }}
+      transition={{ type: "spring", stiffness: 300, damping: 30 }}
+      className="fixed top-0 right-0 h-full w-full sm:w-[420px] bg-background border-l border-border shadow-2xl z-50 flex flex-col"
+    >
+      {/* Header */}
+      <div className="flex items-start justify-between px-5 py-4 border-b border-border bg-primary/5 shrink-0">
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2">
+            <Layers className="w-4 h-4 text-primary shrink-0" />
+            <span className="font-bold text-sm text-primary">Grupo de reservas</span>
+          </div>
+          <h2 className="font-bold text-base text-foreground mt-0.5 truncate">{routeName}</h2>
+          <div className="flex items-center gap-3 mt-1 text-xs text-muted-foreground">
+            <span className="flex items-center gap-1">
+              <CalIcon className="w-3 h-3" />
+              {format(date, "EEE d MMM", { locale: es })}
+            </span>
+            <span className="flex items-center gap-1">
+              <Clock className="w-3 h-3" />
+              {startTime}
+            </span>
+            <span className="flex items-center gap-1">
+              <Users className="w-3 h-3" />
+              {totalPax} pax
+            </span>
+          </div>
+        </div>
+        <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-muted transition-colors shrink-0 ml-2">
+          <X className="w-4 h-4 text-muted-foreground" />
+        </button>
+      </div>
+
+      {/* Summary bar */}
+      <div className="grid grid-cols-3 divide-x divide-border border-b border-border shrink-0">
+        <div className="px-3 py-2 text-center">
+          <div className="text-[10px] text-muted-foreground uppercase tracking-wide">Reservas</div>
+          <div className="font-bold text-sm text-foreground">{reservations.length}</div>
+        </div>
+        <div className="px-3 py-2 text-center">
+          <div className="text-[10px] text-muted-foreground uppercase tracking-wide">Total</div>
+          <div className="font-bold text-sm text-foreground">{formatCurrency(totalRevenue)}</div>
+        </div>
+        <div className="px-3 py-2 text-center">
+          <div className="text-[10px] text-muted-foreground uppercase tracking-wide">Cobrado</div>
+          <div className="font-bold text-sm text-emerald-600">{formatCurrency(totalPaid)}</div>
+        </div>
+      </div>
+      {totalCommission > 0 && (
+        <div className="px-4 py-1.5 border-b border-border bg-amber-50 dark:bg-amber-950/20 shrink-0">
+          <span className="text-[11px] text-amber-700 dark:text-amber-400 flex items-center gap-1">
+            <Building2 className="w-3 h-3" />
+            Comisión de agencias: <strong className="ml-0.5">{formatCurrency(totalCommission)}</strong>
+          </span>
+        </div>
+      )}
+
+      {/* Reservation list */}
+      <div className="flex-1 overflow-y-auto">
+        <div className="p-3 flex flex-col gap-2">
+          {reservations.map((res, idx) => {
+            const moto = res.motoId ? getMoto(res.motoId) : null;
+            const { bg } = getPaymentColor(res, paymentColors);
+            const { label: payLbl } = payLabel(res);
+            const alliance = (res as any).alliance;
+            const commission = (res as any).commissionAmount ?? (alliance ? res.totalPrice * (alliance.commissionPercent / 100) : 0);
+
+            return (
+              <button
+                key={res.id}
+                onClick={() => onSelectReservation(res)}
+                className="w-full text-left rounded-xl border border-border bg-card hover:bg-muted/50 transition-colors overflow-hidden group"
+              >
+                {/* Color stripe */}
+                <div className="h-1 w-full" style={{ backgroundColor: bg }} />
+                <div className="p-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-bold text-sm text-foreground truncate">{res.clientName}</span>
+                        <span className="text-[10px] text-muted-foreground font-mono shrink-0">#{idx + 1}</span>
+                      </div>
+                      <div className="flex items-center gap-2 mt-1 flex-wrap">
+                        <span
+                          className="text-[10px] font-semibold px-1.5 py-0.5 rounded text-white"
+                          style={{ backgroundColor: bg }}
+                        >
+                          {payLbl}
+                        </span>
+                        {moto && (
+                          <span className="flex items-center gap-0.5 text-[10px] text-muted-foreground">
+                            <BikeIcon className="w-3 h-3" />
+                            {moto.name}
+                          </span>
+                        )}
+                        <span className="flex items-center gap-0.5 text-[10px] text-muted-foreground">
+                          <Users className="w-3 h-3" />
+                          {res.numPassengers} pax
+                        </span>
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div className="text-xs font-bold text-foreground">{formatCurrency(res.totalPrice)}</div>
+                      {res.paidAmount > 0 && res.paidAmount < res.totalPrice && (
+                        <div className="text-[10px] text-muted-foreground">pag. {formatCurrency(res.paidAmount)}</div>
+                      )}
+                    </div>
+                  </div>
+                  {alliance && commission > 0 && (
+                    <div className="mt-2 flex items-center gap-1 text-[10px] text-amber-600 dark:text-amber-400">
+                      <Building2 className="w-3 h-3" />
+                      <span>{alliance.name} · comisión {formatCurrency(commission)}</span>
+                    </div>
+                  )}
+                  {res.notes && (
+                    <div className="mt-1.5 text-[10px] text-muted-foreground italic truncate">{res.notes}</div>
+                  )}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </motion.div>
+  );
+}
 
 const STATUS_LABEL: Record<string, string> = {
   pending: "Pendiente", confirmed: "Confirmada", completed: "Completada", cancelled: "Cancelada"
