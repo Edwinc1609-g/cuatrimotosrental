@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
-import { Building2, Phone, Mail, Globe, MapPin, Hash, Upload, Save, RefreshCw, X, Palette } from "lucide-react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { Building2, Phone, Mail, Globe, MapPin, Hash, Upload, Save, RefreshCw, X, Palette, Tag, Plus, Pencil, Trash2, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useBusinessSettings } from "@/contexts/BusinessSettingsContext";
 import { useToast } from "@/hooks/use-toast";
@@ -39,6 +40,131 @@ function Field({
           )}
         />
       </div>
+    </div>
+  );
+}
+
+function ExpenseCategoriesSection() {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const { data: categories = [], isLoading } = useQuery({
+    queryKey: ["/api/expense-categories"],
+    queryFn: () => apiFetch("/api/expense-categories"),
+  });
+
+  const [newName, setNewName] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [editId, setEditId] = useState<number | null>(null);
+  const [editName, setEditName] = useState("");
+
+  const handleAdd = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newName.trim()) return;
+    setAdding(true);
+    try {
+      await apiFetch("/api/expense-categories", { method: "POST", body: JSON.stringify({ name: newName.trim() }) });
+      setNewName("");
+      queryClient.invalidateQueries({ queryKey: ["/api/expense-categories"] });
+      toast({ title: "Categoría creada" });
+    } catch { toast({ title: "Error al crear categoría", variant: "destructive" }); }
+    finally { setAdding(false); }
+  };
+
+  const handleUpdate = async (id: number) => {
+    if (!editName.trim()) return;
+    try {
+      await apiFetch(`/api/expense-categories/${id}`, { method: "PUT", body: JSON.stringify({ name: editName.trim() }) });
+      setEditId(null);
+      queryClient.invalidateQueries({ queryKey: ["/api/expense-categories"] });
+      toast({ title: "Categoría actualizada" });
+    } catch { toast({ title: "Error al actualizar", variant: "destructive" }); }
+  };
+
+  const handleToggle = async (id: number, active: boolean) => {
+    try {
+      await apiFetch(`/api/expense-categories/${id}`, { method: "PUT", body: JSON.stringify({ active: !active }) });
+      queryClient.invalidateQueries({ queryKey: ["/api/expense-categories"] });
+    } catch { toast({ title: "Error al actualizar", variant: "destructive" }); }
+  };
+
+  const handleDelete = async (id: number) => {
+    if (!confirm("¿Eliminar esta categoría?")) return;
+    try {
+      await apiFetch(`/api/expense-categories/${id}`, { method: "DELETE" });
+      queryClient.invalidateQueries({ queryKey: ["/api/expense-categories"] });
+      toast({ title: "Categoría eliminada" });
+    } catch { toast({ title: "Error al eliminar", variant: "destructive" }); }
+  };
+
+  return (
+    <div className="bg-card border border-border rounded-2xl p-6">
+      <h2 className="font-bold text-sm mb-4 flex items-center gap-2">
+        <Tag className="w-4 h-4 text-primary" />
+        Categorías de Gastos
+      </h2>
+
+      {/* Add form */}
+      <form onSubmit={handleAdd} className="flex gap-2 mb-4">
+        <input
+          value={newName}
+          onChange={e => setNewName(e.target.value)}
+          placeholder="Nueva categoría (ej: Combustible, Limpieza...)"
+          className="flex-1 px-3 py-2 border border-border rounded-xl text-sm bg-background outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
+        />
+        <button
+          type="submit"
+          disabled={adding || !newName.trim()}
+          className="flex items-center gap-1.5 px-4 py-2 bg-primary text-primary-foreground rounded-xl text-sm font-semibold hover:bg-primary/90 transition-colors disabled:opacity-50"
+        >
+          <Plus className="w-3.5 h-3.5" /> Agregar
+        </button>
+      </form>
+
+      {isLoading ? (
+        <p className="text-sm text-muted-foreground text-center py-4">Cargando...</p>
+      ) : (categories as any[]).length === 0 ? (
+        <div className="py-6 text-center text-muted-foreground text-sm border border-dashed border-border rounded-xl">
+          <Tag className="w-7 h-7 mx-auto mb-2 opacity-30" />
+          Sin categorías. Crea la primera para organizar tus gastos.
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {(categories as any[]).map((cat: any) => (
+            <div key={cat.id} className={cn("flex items-center gap-3 p-3 border rounded-xl transition-colors", cat.active ? "border-border bg-background" : "border-border/50 bg-muted/30 opacity-60")}>
+              {editId === cat.id ? (
+                <input
+                  value={editName}
+                  onChange={e => setEditName(e.target.value)}
+                  onKeyDown={e => { if (e.key === "Enter") handleUpdate(cat.id); if (e.key === "Escape") setEditId(null); }}
+                  autoFocus
+                  className="flex-1 px-2 py-1 border border-primary/50 rounded-lg text-sm bg-background outline-none focus:ring-1 focus:ring-primary/30"
+                />
+              ) : (
+                <span className="flex-1 text-sm font-medium">{cat.name}</span>
+              )}
+              <div className="flex items-center gap-1">
+                {editId === cat.id ? (
+                  <>
+                    <button onClick={() => handleUpdate(cat.id)} className="p-1.5 rounded-lg hover:bg-emerald-50 text-emerald-600 transition-colors"><Check className="w-3.5 h-3.5" /></button>
+                    <button onClick={() => setEditId(null)} className="p-1.5 rounded-lg hover:bg-muted text-muted-foreground transition-colors"><X className="w-3.5 h-3.5" /></button>
+                  </>
+                ) : (
+                  <>
+                    <button onClick={() => { setEditId(cat.id); setEditName(cat.name); }} className="p-1.5 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"><Pencil className="w-3.5 h-3.5" /></button>
+                    <button onClick={() => handleToggle(cat.id, cat.active)} className={cn("p-1.5 rounded-lg transition-colors text-xs font-bold px-2", cat.active ? "hover:bg-amber-50 text-amber-600" : "hover:bg-emerald-50 text-emerald-600")}>
+                      {cat.active ? "Ocultar" : "Activar"}
+                    </button>
+                    <button onClick={() => handleDelete(cat.id)} className="p-1.5 rounded-lg hover:bg-rose-50 text-muted-foreground hover:text-rose-500 transition-colors"><Trash2 className="w-3.5 h-3.5" /></button>
+                  </>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      <p className="text-xs text-muted-foreground border-t border-border pt-3 mt-4">
+        Las categorías activas aparecen al registrar un gasto. Las ocultas no aparecen pero se conservan en el historial.
+      </p>
     </div>
   );
 }
@@ -341,6 +467,9 @@ export default function SettingsPage() {
           Las reservas canceladas siempre se muestran en rojo tachado, independiente de este ajuste.
         </p>
       </div>
+
+      {/* Expense Categories */}
+      <ExpenseCategoriesSection />
 
       {/* Preview card */}
       <div className="bg-muted/30 border border-border rounded-2xl p-6">

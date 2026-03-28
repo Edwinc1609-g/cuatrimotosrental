@@ -30,6 +30,7 @@ import {
   ContactRound,
   Menu,
   X,
+  Receipt,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
@@ -53,6 +54,7 @@ const sidebarIcons = [
   { href: "/routes", icon: MapIcon, label: "Rutas" },
   { href: "/alliances", icon: Building2, label: "Alianzas" },
   { href: "/maintenance", icon: Wrench, label: "Mantenimiento" },
+  { href: "/expenses", icon: Receipt, label: "Gastos" },
   { href: "/reports", icon: BarChart3, label: "Reportes" },
   { href: "/payment-methods", icon: CreditCard, label: "Medios de Pago" },
   { href: "/clients", icon: ContactRound, label: "Clientes" },

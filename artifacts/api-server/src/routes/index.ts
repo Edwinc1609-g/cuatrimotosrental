@@ -15,6 +15,8 @@ import dashboardRouter from "./dashboard";
 import clientsRouter from "./clients";
 import migrationRouter from "./migration";
 import reportsRouter from "./reports";
+import expenseCategoriesRouter from "./expenseCategories";
+import expensesRouter from "./expenses";
 
 const router: IRouter = Router();
 
@@ -34,5 +36,7 @@ router.use(dashboardRouter);
 router.use(clientsRouter);
 router.use(migrationRouter);
 router.use(reportsRouter);
+router.use(expenseCategoriesRouter);
+router.use(expensesRouter);
 
 export default router;

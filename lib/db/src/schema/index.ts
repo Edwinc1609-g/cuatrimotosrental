@@ -11,3 +11,4 @@ export * from "./paymentMethods";
 export * from "./businessSettings";
 export * from "./reservationPassengers";
 export * from "./clients";
+export * from "./expenseCategories";
