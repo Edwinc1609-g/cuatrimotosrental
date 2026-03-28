@@ -8,7 +8,8 @@ import {
   useListAlliances
 } from "@workspace/api-client-react";
 import type { Reservation } from "@workspace/api-client-react";
-import { Plus, Search, Ticket, Calendar as CalIcon, Clock, ChevronRight, Wallet, Map as MapIcon, Trash2, Compass, UserPlus, Users, X, ShieldCheck, Pencil } from "lucide-react";
+import { Plus, Search, Ticket, Calendar as CalIcon, Clock, ChevronRight, Wallet, Map as MapIcon, Trash2, Compass, UserPlus, Users, X, ShieldCheck, Pencil, PlusCircle, Layers, CreditCard, ChevronDown, ChevronUp, Banknote } from "lucide-react";
+import { PaymentModal } from "@/components/ui/payment-modal";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { authFetch } from "@/lib/auth-fetch";
 import { useForm } from "react-hook-form";
@@ -242,6 +243,8 @@ function ResDetailPanel({ res, onClose, onEdit, onDelete }: { res: Reservation, 
   const guides = users?.filter(u => u.active) ?? [];
   const [assigningGuide, setAssigningGuide] = useState(false);
   const [showAddPassenger, setShowAddPassenger] = useState(false);
+  const [showPayModal, setShowPayModal] = useState(false);
+  const [payStats, setPayStats] = useState({ paidAmount: res.paidAmount, pendingAmount: res.pendingAmount ?? (res.totalPrice - res.paidAmount) });
 
   const addPassengerMut = useMutation({
     mutationFn: (data: any) => authFetch(`/api/reservations/${res.id}/passengers`, {
@@ -387,12 +390,25 @@ function ResDetailPanel({ res, onClose, onEdit, onDelete }: { res: Reservation, 
               </div>
               <div className="flex justify-between text-sm text-emerald-600">
                 <span>Abonado</span>
-                <span className="font-semibold">{formatCurrency(res.paidAmount)}</span>
+                <span className="font-semibold">{formatCurrency(payStats.paidAmount)}</span>
               </div>
               <div className="pt-3 border-t border-border flex justify-between text-lg font-bold">
                 <span>Pendiente</span>
-                <span className={res.pendingAmount > 0 ? "text-rose-500" : "text-foreground"}>{formatCurrency(res.pendingAmount)}</span>
+                <span className={payStats.pendingAmount > 0 ? "text-rose-500" : "text-foreground"}>{formatCurrency(payStats.pendingAmount)}</span>
               </div>
+              {payStats.pendingAmount > 0 && (
+                <button
+                  onClick={() => setShowPayModal(true)}
+                  className="w-full mt-1 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-colors"
+                >
+                  <Banknote className="w-4 h-4" /> Agregar abono
+                </button>
+              )}
+              {payStats.pendingAmount <= 0 && (
+                <div className="flex items-center gap-2 text-emerald-600 text-sm font-semibold justify-center pt-1">
+                  <ShieldCheck className="w-4 h-4" /> Pago completo
+                </div>
+              )}
             </div>
             {res.alliance && (
               <div className="mt-4 p-3 bg-indigo-50 border border-indigo-100 rounded-xl text-sm">
@@ -401,6 +417,25 @@ function ResDetailPanel({ res, onClose, onEdit, onDelete }: { res: Reservation, 
               </div>
             )}
           </section>
+
+          {showPayModal && (
+            <PaymentModal
+              reservationId={res.id}
+              reservationCode={res.reservationCode}
+              totalPrice={res.totalPrice}
+              paidAmount={payStats.paidAmount}
+              onClose={() => setShowPayModal(false)}
+              onSuccess={(updated) => {
+                setPayStats({
+                  paidAmount: updated.paidAmount,
+                  pendingAmount: updated.pendingAmount ?? (updated.totalPrice - updated.paidAmount)
+                });
+                setShowPayModal(false);
+                queryClient.invalidateQueries({ queryKey: ["/api/reservations"] });
+                toast({ title: "Abono registrado exitosamente" });
+              }}
+            />
+          )}
 
           {res.notes && (
             <section>
@@ -495,6 +530,52 @@ const resSchema = z.object({
   notes: z.string().optional()
 });
 
+type GroupMember = {
+  id: string;
+  clientName: string;
+  clientPhone: string;
+  motoId: string;
+  numPassengers: number;
+  totalPrice: number;
+  paidAmount: number;
+  expanded: boolean;
+};
+
+function MotoSelector({ motoAvailability, takenMotoIds, value, onChange, disabled }: {
+  motoAvailability: any[] | null;
+  takenMotoIds: number[];
+  value: string;
+  onChange: (v: string) => void;
+  disabled?: boolean;
+}) {
+  if (!motoAvailability) return (
+    <div className="w-full px-3 py-2 bg-muted/40 border border-border rounded-xl text-sm text-muted-foreground">
+      Selecciona ruta y horario primero
+    </div>
+  );
+  return (
+    <select
+      value={value}
+      onChange={e => onChange(e.target.value)}
+      disabled={disabled}
+      className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none text-sm"
+    >
+      <option value="">Asignar moto...</option>
+      {motoAvailability.map(m => {
+        const label = [m.name, m.plate && m.plate !== "NO TIENE" ? m.plate : null].filter(Boolean).join(" · ");
+        const takenByOther = takenMotoIds.includes(m.id);
+        const isUnavailable = !m.available || takenByOther;
+        const busyLabel = takenByOther ? "Asignada a otro integrante" : m.busyReason === "reserved" ? "OCUPADA este horario" : m.busyReason === "maintenance" ? "En mantenimiento" : null;
+        return (
+          <option key={m.id} value={m.id} disabled={isUnavailable}>
+            {isUnavailable ? `✗ ${label}${busyLabel ? ` — ${busyLabel}` : ""}` : `✓ ${label}`}
+          </option>
+        );
+      })}
+    </select>
+  );
+}
+
 function ResFormPanel({ onClose }: { onClose: () => void }) {
   const queryClient = useQueryClient();
   const { data: routes } = useListTourRoutes();
@@ -502,11 +583,17 @@ function ResFormPanel({ onClose }: { onClose: () => void }) {
   const { data: users } = useCompanyUsers();
   const guides = users?.filter(u => u.active && (u.role === "guide" || u.role === "admin" || u.role === "staff")) ?? [];
 
-  // Availability state: null = not queried yet, loading = checking, array = results
+  const [isGroup, setIsGroup] = useState(false);
+  const [creatingGroup, setCreatingGroup] = useState(false);
+  const [groupMembers, setGroupMembers] = useState<GroupMember[]>([
+    { id: "1", clientName: "", clientPhone: "", motoId: "", numPassengers: 1, totalPrice: 0, paidAmount: 0, expanded: true },
+    { id: "2", clientName: "", clientPhone: "", motoId: "", numPassengers: 1, totalPrice: 0, paidAmount: 0, expanded: true },
+  ]);
+
   const [motoAvailability, setMotoAvailability] = useState<any[] | null>(null);
   const [availabilityLoading, setAvailabilityLoading] = useState(false);
 
-  const { register, handleSubmit, watch, setValue, formState: { errors } } = useForm({
+  const { register, handleSubmit, watch, setValue, getValues, formState: { errors } } = useForm({
     resolver: zodResolver(resSchema),
     defaultValues: {
       date: format(new Date(), "yyyy-MM-dd"),
@@ -521,7 +608,6 @@ function ResFormPanel({ onClose }: { onClose: () => void }) {
   const watchStartTime = watch("startTime");
   const watchRouteId = watch("tourRouteId");
 
-  // Fetch moto availability whenever date, time, or route changes
   useEffect(() => {
     const routeId = parseInt(watchRouteId);
     const route = routes?.find(r => r.id === routeId);
@@ -535,12 +621,32 @@ function ResFormPanel({ onClose }: { onClose: () => void }) {
       .catch(() => { setMotoAvailability([]); setAvailabilityLoading(false); });
   }, [watchDate, watchStartTime, watchRouteId, routes]);
 
-  // Auto-update price when route changes
+  // Reset group member prices when route changes
   const handleRouteChange = (e: any) => {
     const rId = parseInt(e.target.value);
     const route = routes?.find(r => r.id === rId);
-    if (route) setValue("totalPrice", route.priceBase);
-    setValue("motoId", ""); // reset moto when route changes
+    if (route) {
+      setValue("totalPrice", route.priceBase);
+      setGroupMembers(prev => prev.map(m => ({ ...m, motoId: "", totalPrice: route.priceBase })));
+    }
+    setValue("motoId", "");
+  };
+
+  const updateMember = (id: string, field: keyof GroupMember, value: any) => {
+    setGroupMembers(prev => prev.map(m => m.id === id ? { ...m, [field]: value } : m));
+  };
+
+  const addMember = () => {
+    const route = routes?.find(r => r.id === parseInt(watchRouteId));
+    setGroupMembers(prev => [...prev, {
+      id: String(Date.now()),
+      clientName: "", clientPhone: "", motoId: "",
+      numPassengers: 1, totalPrice: route?.priceBase ?? 0, paidAmount: 0, expanded: true
+    }]);
+  };
+
+  const removeMember = (id: string) => {
+    setGroupMembers(prev => prev.filter(m => m.id !== id));
   };
 
   const createMut = useCreateReservation({
@@ -558,82 +664,100 @@ function ResFormPanel({ onClose }: { onClose: () => void }) {
   });
 
   const onSubmit = (data: any) => {
-    createMut.mutate({ 
-      data: { ...data, allianceId: data.allianceId || undefined }
-    });
+    createMut.mutate({ data: { ...data, allianceId: data.allianceId || undefined } });
   };
+
+  const onGroupSubmit = async () => {
+    const shared = getValues();
+    if (!shared.tourRouteId || !shared.date || !shared.startTime) {
+      toast({ title: "Completa los datos del tour (ruta, fecha, hora)", variant: "destructive" }); return;
+    }
+    const validMembers = groupMembers.filter(m => m.clientName.trim());
+    if (validMembers.length < 2) {
+      toast({ title: "Agrega al menos 2 integrantes con nombre", variant: "destructive" }); return;
+    }
+    setCreatingGroup(true);
+    try {
+      let created = 0;
+      for (const member of validMembers) {
+        await authFetch("/api/reservations", {
+          method: "POST",
+          body: JSON.stringify({
+            clientName: member.clientName,
+            clientPhone: member.clientPhone || undefined,
+            tourRouteId: parseInt(String(shared.tourRouteId)),
+            motoId: member.motoId ? parseInt(member.motoId) : undefined,
+            allianceId: shared.allianceId ? parseInt(String(shared.allianceId)) : undefined,
+            guideId: shared.guideId ? parseInt(String(shared.guideId)) : undefined,
+            date: shared.date,
+            startTime: shared.startTime,
+            numPassengers: member.numPassengers,
+            totalPrice: member.totalPrice,
+            paidAmount: member.paidAmount,
+            notes: shared.notes,
+          })
+        });
+        created++;
+      }
+      queryClient.invalidateQueries({ queryKey: ["/api/reservations"] });
+      onClose();
+      toast({ title: `Grupo creado: ${created} reservas registradas exitosamente` });
+    } catch (err: any) {
+      toast({ title: "Error al crear reservas del grupo", description: err.message, variant: "destructive" });
+    } finally {
+      setCreatingGroup(false);
+    }
+  };
+
+  const groupTotal = groupMembers.reduce((s, m) => s + (m.totalPrice || 0), 0);
+  const takenMotoIds = (id: string) => groupMembers.filter(m => m.id !== id && m.motoId).map(m => parseInt(m.motoId));
 
   return (
     <>
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-black/40 z-40 backdrop-blur-sm" onClick={onClose} />
       <motion.div initial={{ x: "100%" }} animate={{ x: 0 }} exit={{ x: "100%" }} transition={{ type: "spring", damping: 25, stiffness: 200 }} className="fixed inset-y-0 right-0 w-full max-w-md bg-card border-l border-border shadow-2xl z-50 flex flex-col">
         <div className="p-6 border-b border-border bg-muted/10 flex justify-between items-center">
-          <h2 className="text-xl font-display font-bold">Nueva Reserva</h2>
+          <div>
+            <h2 className="text-xl font-display font-bold">Nueva Reserva</h2>
+            <p className="text-xs text-muted-foreground mt-0.5">{isGroup ? "Modo grupal — varias motos y personas" : "Reserva individual"}</p>
+          </div>
           <button onClick={onClose} className="p-2 text-muted-foreground hover:bg-muted rounded-full">✕</button>
         </div>
-        
-        <form onSubmit={handleSubmit(onSubmit)} className="flex-1 overflow-y-auto p-6 space-y-6">
-          <div className="space-y-4">
-            <h3 className="font-semibold text-primary flex items-center gap-2"><Ticket className="w-4 h-4"/> Datos del Cliente</h3>
-            <div className="space-y-1.5">
-              <label className="text-sm font-semibold">Titular de la Reserva <span className="text-muted-foreground font-normal">(responsable del grupo)</span></label>
-              <input {...register("clientName")} placeholder="Nombre completo del titular" className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none" />
-              {errors.clientName && <span className="text-xs text-rose-500">{(errors.clientName as any).message}</span>}
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-sm font-semibold">Teléfono del Titular</label>
-              <input {...register("clientPhone")} className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none" />
-            </div>
-            <p className="text-xs text-muted-foreground bg-blue-50 border border-blue-100 rounded-lg p-2.5">
-              Los datos de cada pasajero (para seguro de salud) se agregan después de crear la reserva.
-            </p>
-          </div>
 
-          <div className="space-y-4 border-t border-border pt-6">
-            <h3 className="font-semibold text-primary flex items-center gap-2"><MapIcon className="w-4 h-4"/> Tour y Asignación</h3>
-            
+        {/* Mode Toggle */}
+        <div className="px-6 pt-4 pb-2">
+          <div className="flex rounded-xl border border-border overflow-hidden bg-muted/30">
+            <button
+              type="button"
+              onClick={() => setIsGroup(false)}
+              className={`flex-1 py-2.5 text-sm font-semibold flex items-center justify-center gap-1.5 transition-all ${!isGroup ? "bg-primary text-primary-foreground shadow" : "text-muted-foreground hover:text-foreground"}`}
+            >
+              <Ticket className="w-4 h-4" /> Individual
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsGroup(true)}
+              className={`flex-1 py-2.5 text-sm font-semibold flex items-center justify-center gap-1.5 transition-all ${isGroup ? "bg-primary text-primary-foreground shadow" : "text-muted-foreground hover:text-foreground"}`}
+            >
+              <Layers className="w-4 h-4" /> Grupal
+            </button>
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-6 space-y-6 pb-24">
+          {/* Shared: Tour info */}
+          <div className="space-y-4">
+            <h3 className="font-semibold text-primary flex items-center gap-2"><MapIcon className="w-4 h-4"/> Tour</h3>
             <div className="space-y-1.5">
               <label className="text-sm font-semibold">Ruta</label>
               <select {...register("tourRouteId")} onChange={(e) => { register("tourRouteId").onChange(e); handleRouteChange(e); }} className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none">
                 <option value="">Selecciona ruta...</option>
-                {routes?.filter(r=>r.active).map(r => (
+                {routes?.filter(r => r.active).map(r => (
                   <option key={r.id} value={r.id}>{r.name} ({formatDuration(r.durationMinutes)})</option>
                 ))}
               </select>
               {errors.tourRouteId && <span className="text-xs text-rose-500">{(errors.tourRouteId as any).message}</span>}
             </div>
-
-            <div className="space-y-1.5">
-              <label className="text-sm font-semibold flex items-center gap-2">
-                Moto
-                {availabilityLoading && <span className="text-xs text-muted-foreground animate-pulse">Verificando disponibilidad...</span>}
-                {motoAvailability && !availabilityLoading && (
-                  <span className="text-xs text-emerald-600">
-                    {motoAvailability.filter(m => m.available).length} disponibles
-                  </span>
-                )}
-              </label>
-              {!watchRouteId ? (
-                <div className="w-full px-3 py-2 bg-muted/40 border border-border rounded-xl text-sm text-muted-foreground">
-                  Selecciona primero una ruta y horario
-                </div>
-              ) : (
-                <select {...register("motoId")} className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none">
-                  <option value="">Asignar moto...</option>
-                  {(motoAvailability ?? []).map(m => {
-                    const label = [m.name, m.plate && m.plate !== "NO TIENE" ? m.plate : null].filter(Boolean).join(" · ");
-                    const busyLabel = m.busyReason === "reserved" ? "OCUPADA este horario" : m.busyReason === "maintenance" ? "En mantenimiento" : null;
-                    return (
-                      <option key={m.id} value={m.id} disabled={!m.available}>
-                        {m.available ? `✓ ${label}` : `✗ ${label}${busyLabel ? ` — ${busyLabel}` : ""}`}
-                      </option>
-                    );
-                  })}
-                </select>
-              )}
-              <p className="text-xs text-muted-foreground">Las motos ocupadas o en mantenimiento aparecen deshabilitadas</p>
-            </div>
-
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <label className="text-sm font-semibold">Fecha</label>
@@ -644,61 +768,273 @@ function ResFormPanel({ onClose }: { onClose: () => void }) {
                 <input type="time" {...register("startTime")} className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none" />
               </div>
             </div>
-
-            <div className="space-y-1.5">
-              <label className="text-sm font-semibold">Pasajeros</label>
-              <input type="number" min="1" {...register("numPassengers")} className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none" />
-            </div>
+            {motoAvailability && !availabilityLoading && (
+              <p className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-lg px-3 py-2">
+                {motoAvailability.filter(m => m.available).length} motos disponibles en este horario
+              </p>
+            )}
+            {availabilityLoading && <p className="text-xs text-muted-foreground animate-pulse">Verificando disponibilidad de motos...</p>}
           </div>
 
-          <div className="space-y-4 border-t border-border pt-6">
-            <h3 className="font-semibold text-primary flex items-center gap-2"><Wallet className="w-4 h-4"/> Pagos y Alianza</h3>
-            
+          {/* Shared: Guide & Alliance */}
+          <div className="space-y-4 border-t border-border pt-5">
+            <h3 className="font-semibold text-primary flex items-center gap-2"><Wallet className="w-4 h-4"/> Alianza y Guía</h3>
             <div className="space-y-1.5">
               <label className="text-sm font-semibold flex items-center gap-2"><Compass className="w-4 h-4 text-primary"/> Guía Asignado</label>
               <select {...register("guideId")} className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none">
                 <option value="">Sin guía asignado</option>
-                {guides.map(g => (
-                  <option key={g.id} value={g.id}>{g.name}</option>
-                ))}
+                {guides.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
               </select>
             </div>
-
             <div className="space-y-1.5">
               <label className="text-sm font-semibold">Vendido por Alianza (Opcional)</label>
               <select {...register("allianceId")} className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none">
                 <option value="">Directo (Ninguna)</option>
-                {alliances?.filter(a=>a.active).map(a => (
+                {alliances?.filter(a => a.active).map(a => (
                   <option key={a.id} value={a.id}>{a.name} ({a.commissionPercent}% com.)</option>
                 ))}
               </select>
             </div>
-
-            <div className="grid grid-cols-2 gap-4 bg-muted/30 p-4 rounded-xl">
-              <div className="space-y-1.5">
-                <label className="text-sm font-semibold">Valor Total</label>
-                <input type="number" {...register("totalPrice")} className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none font-bold text-primary" />
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-sm font-semibold">Abono Inicial</label>
-                <input type="number" {...register("paidAmount")} className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none" />
-              </div>
-            </div>
           </div>
 
-          <div className="space-y-4 border-t border-border pt-6 pb-20">
-            <div className="space-y-1.5">
-              <label className="text-sm font-semibold">Notas (Opcional)</label>
-              <textarea {...register("notes")} rows={2} className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none" />
-            </div>
-          </div>
+          {/* INDIVIDUAL MODE */}
+          {!isGroup && (
+            <>
+              <div className="space-y-4 border-t border-border pt-5">
+                <h3 className="font-semibold text-primary flex items-center gap-2"><Ticket className="w-4 h-4"/> Datos del Cliente</h3>
+                <div className="space-y-1.5">
+                  <label className="text-sm font-semibold">Nombre del Titular</label>
+                  <input {...register("clientName")} placeholder="Nombre completo" className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none" />
+                  {errors.clientName && <span className="text-xs text-rose-500">{(errors.clientName as any).message}</span>}
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-sm font-semibold">Teléfono</label>
+                  <input {...register("clientPhone")} className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none" />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-sm font-semibold flex items-center gap-2">
+                    Moto
+                    {motoAvailability && !availabilityLoading && (
+                      <span className="text-xs text-emerald-600">{motoAvailability.filter(m => m.available).length} disponibles</span>
+                    )}
+                  </label>
+                  {!watchRouteId ? (
+                    <div className="w-full px-3 py-2 bg-muted/40 border border-border rounded-xl text-sm text-muted-foreground">
+                      Selecciona primero una ruta y horario
+                    </div>
+                  ) : (
+                    <select {...register("motoId")} className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none">
+                      <option value="">Asignar moto...</option>
+                      {(motoAvailability ?? []).map(m => {
+                        const label = [m.name, m.plate && m.plate !== "NO TIENE" ? m.plate : null].filter(Boolean).join(" · ");
+                        const busyLabel = m.busyReason === "reserved" ? "OCUPADA este horario" : m.busyReason === "maintenance" ? "En mantenimiento" : null;
+                        return (
+                          <option key={m.id} value={m.id} disabled={!m.available}>
+                            {m.available ? `✓ ${label}` : `✗ ${label}${busyLabel ? ` — ${busyLabel}` : ""}`}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  )}
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-sm font-semibold">Pasajeros</label>
+                  <input type="number" min="1" {...register("numPassengers")} className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none" />
+                </div>
+              </div>
+              <div className="space-y-4 border-t border-border pt-5">
+                <div className="grid grid-cols-2 gap-4 bg-muted/30 p-4 rounded-xl">
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-semibold">Valor Total</label>
+                    <input type="number" {...register("totalPrice")} className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none font-bold text-primary" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-semibold">Abono Inicial</label>
+                    <input type="number" {...register("paidAmount")} className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none" />
+                  </div>
+                </div>
+              </div>
+              <div className="border-t border-border pt-5">
+                <label className="text-sm font-semibold">Notas (Opcional)</label>
+                <textarea {...register("notes")} rows={2} className="mt-1.5 w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none" />
+              </div>
+            </>
+          )}
 
-          <div className="fixed bottom-0 right-0 w-full max-w-md p-4 bg-background border-t border-border shadow-[0_-10px_40px_-15px_rgba(0,0,0,0.1)]">
-            <button disabled={createMut.isPending} type="submit" className="w-full py-3 bg-primary text-primary-foreground rounded-xl font-bold shadow-lg hover:bg-primary/90 transition-all disabled:opacity-50">
+          {/* GROUP MODE */}
+          {isGroup && (
+            <div className="space-y-4 border-t border-border pt-5">
+              <div className="flex items-center justify-between">
+                <h3 className="font-semibold text-primary flex items-center gap-2">
+                  <Users className="w-4 h-4" /> Integrantes del Grupo
+                </h3>
+                <span className="text-xs bg-primary/10 text-primary rounded-full px-2.5 py-1 font-semibold">
+                  {groupMembers.length} personas
+                </span>
+              </div>
+
+              {groupMembers.map((member, idx) => (
+                <div key={member.id} className="border border-border rounded-xl overflow-hidden">
+                  {/* Card header */}
+                  <div
+                    className="flex items-center justify-between px-4 py-3 bg-muted/30 cursor-pointer"
+                    onClick={() => updateMember(member.id, "expanded", !member.expanded)}
+                  >
+                    <div className="flex items-center gap-2">
+                      <div className="w-6 h-6 rounded-full bg-primary text-primary-foreground text-xs font-bold flex items-center justify-center">
+                        {idx + 1}
+                      </div>
+                      <span className="text-sm font-semibold">
+                        {member.clientName || `Integrante ${idx + 1}`}
+                      </span>
+                      {member.motoId && (
+                        <span className="text-xs text-muted-foreground">
+                          · {motoAvailability?.find(m => String(m.id) === member.motoId)?.name || "Moto asignada"}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {member.totalPrice > 0 && (
+                        <span className="text-xs font-bold text-primary">{formatCurrency(member.totalPrice)}</span>
+                      )}
+                      {groupMembers.length > 2 && (
+                        <button
+                          type="button"
+                          onClick={e => { e.stopPropagation(); removeMember(member.id); }}
+                          className="p-1 text-muted-foreground hover:text-rose-500 transition-colors"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      {member.expanded ? <ChevronUp className="w-4 h-4 text-muted-foreground" /> : <ChevronDown className="w-4 h-4 text-muted-foreground" />}
+                    </div>
+                  </div>
+
+                  {/* Card body */}
+                  {member.expanded && (
+                    <div className="p-4 space-y-3">
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <label className="text-xs font-semibold text-muted-foreground">Nombre *</label>
+                          <input
+                            type="text"
+                            placeholder="Nombre completo"
+                            value={member.clientName}
+                            onChange={e => updateMember(member.id, "clientName", e.target.value)}
+                            className="w-full px-3 py-2 text-sm bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-xs font-semibold text-muted-foreground">Teléfono</label>
+                          <input
+                            type="tel"
+                            placeholder="Opcional"
+                            value={member.clientPhone}
+                            onChange={e => updateMember(member.id, "clientPhone", e.target.value)}
+                            className="w-full px-3 py-2 text-sm bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="text-xs font-semibold text-muted-foreground">Moto</label>
+                        <MotoSelector
+                          motoAvailability={motoAvailability}
+                          takenMotoIds={takenMotoIds(member.id)}
+                          value={member.motoId}
+                          onChange={v => updateMember(member.id, "motoId", v)}
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2">
+                        <div className="space-y-1">
+                          <label className="text-xs font-semibold text-muted-foreground">Pasajeros</label>
+                          <input
+                            type="number"
+                            min="1"
+                            value={member.numPassengers}
+                            onChange={e => updateMember(member.id, "numPassengers", parseInt(e.target.value) || 1)}
+                            className="w-full px-2 py-2 text-sm bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none text-center"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-xs font-semibold text-muted-foreground">Valor</label>
+                          <input
+                            type="number"
+                            min="0"
+                            value={member.totalPrice}
+                            onChange={e => updateMember(member.id, "totalPrice", parseFloat(e.target.value) || 0)}
+                            className="w-full px-2 py-2 text-sm bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none font-bold text-primary"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-xs font-semibold text-muted-foreground">Abono</label>
+                          <input
+                            type="number"
+                            min="0"
+                            value={member.paidAmount}
+                            onChange={e => updateMember(member.id, "paidAmount", parseFloat(e.target.value) || 0)}
+                            className="w-full px-2 py-2 text-sm bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ))}
+
+              <button
+                type="button"
+                onClick={addMember}
+                className="w-full py-2.5 border-2 border-dashed border-primary/40 rounded-xl text-sm font-semibold text-primary/70 hover:border-primary hover:text-primary hover:bg-primary/5 transition-all flex items-center justify-center gap-2"
+              >
+                <PlusCircle className="w-4 h-4" /> Agregar otro integrante
+              </button>
+
+              {/* Group total summary */}
+              <div className="bg-muted/40 rounded-xl p-4 flex justify-between items-center">
+                <div>
+                  <p className="text-xs text-muted-foreground font-medium">Total del grupo</p>
+                  <p className="text-xl font-bold text-primary">{formatCurrency(groupTotal)}</p>
+                </div>
+                <div className="text-right">
+                  <p className="text-xs text-muted-foreground">{groupMembers.filter(m => m.clientName).length} reservas</p>
+                  <p className="text-sm font-semibold text-emerald-600">
+                    {formatCurrency(groupMembers.reduce((s, m) => s + m.paidAmount, 0))} abonado
+                  </p>
+                </div>
+              </div>
+
+              <div className="border-t border-border pt-4">
+                <label className="text-sm font-semibold">Notas (Opcional)</label>
+                <textarea {...register("notes")} rows={2} className="mt-1.5 w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none" />
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="fixed bottom-0 right-0 w-full max-w-md p-4 bg-background border-t border-border shadow-[0_-10px_40px_-15px_rgba(0,0,0,0.1)]">
+          {!isGroup ? (
+            <button
+              onClick={handleSubmit(onSubmit)}
+              disabled={createMut.isPending}
+              type="button"
+              className="w-full py-3 bg-primary text-primary-foreground rounded-xl font-bold shadow-lg hover:bg-primary/90 transition-all disabled:opacity-50"
+            >
               {createMut.isPending ? 'Creando...' : 'Confirmar Reserva'}
             </button>
-          </div>
-        </form>
+          ) : (
+            <button
+              type="button"
+              onClick={onGroupSubmit}
+              disabled={creatingGroup}
+              className="w-full py-3 bg-primary text-primary-foreground rounded-xl font-bold shadow-lg hover:bg-primary/90 transition-all disabled:opacity-50 flex items-center justify-center gap-2"
+            >
+              <Layers className="w-4 h-4" />
+              {creatingGroup ? `Creando ${groupMembers.filter(m=>m.clientName).length} reservas...` : `Confirmar Grupo (${groupMembers.filter(m=>m.clientName).length} reservas)`}
+            </button>
+          )}
+        </div>
       </motion.div>
     </>
   );
