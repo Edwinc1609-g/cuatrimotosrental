@@ -38,6 +38,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { CloseCashModal } from "@/components/ui/close-cash-modal";
 import { useBusinessSettings } from "@/contexts/BusinessSettingsContext";
 import { useAuth } from "@/contexts/AuthContext";
+import { authFetch } from "@/lib/auth-fetch";
 
 function formatCOP(amount: number) {
   return new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 }).format(amount);
@@ -88,6 +89,192 @@ const sectionTabs: Record<string, { href: string; label: string; icon: React.FC<
   ],
 };
 
+// ─── Cash History Modal ────────────────────────────────────────────────────
+function CashHistoryModal({ onClose }: { onClose: () => void }) {
+  const [sessions, setSessions] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [expandedTxs, setExpandedTxs] = useState<Record<number, any[]>>({});
+  const [loadingTxs, setLoadingTxs] = useState<number | null>(null);
+
+  useEffect(() => {
+    authFetch("/api/cash-sessions")
+      .then((data: any[]) => setSessions([...data].reverse()))
+      .catch(() => setSessions([]))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const toggleSession = async (id: number) => {
+    if (expandedId === id) { setExpandedId(null); return; }
+    setExpandedId(id);
+    if (!expandedTxs[id]) {
+      setLoadingTxs(id);
+      try {
+        const detail = await authFetch(`/api/cash-sessions/${id}`);
+        setExpandedTxs(prev => ({ ...prev, [id]: detail.transactions || [] }));
+      } catch { setExpandedTxs(prev => ({ ...prev, [id]: [] })); }
+      finally { setLoadingTxs(null); }
+    }
+  };
+
+  const fmtDate = (iso: string) => {
+    if (!iso) return "—";
+    const d = new Date(iso);
+    return d.toLocaleDateString("es-CO", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" onClick={onClose}>
+      <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" />
+      <motion.div
+        initial={{ opacity: 0, scale: 0.96, y: 8 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.96, y: 8 }}
+        transition={{ duration: 0.18 }}
+        className="relative bg-card border border-border rounded-2xl shadow-2xl w-full max-w-2xl max-h-[80vh] flex flex-col z-10"
+        onClick={e => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between px-6 py-4 border-b border-border shrink-0">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 bg-primary/10 rounded-xl flex items-center justify-center">
+              <History className="w-4.5 h-4.5 text-primary" />
+            </div>
+            <div>
+              <h2 className="font-bold text-base leading-tight">Historial de Caja</h2>
+              <p className="text-xs text-muted-foreground">Sesiones anteriores</p>
+            </div>
+          </div>
+          <button onClick={onClose} className="p-2 rounded-xl hover:bg-muted transition-colors text-muted-foreground">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="overflow-y-auto flex-1 p-4 space-y-2">
+          {loading && (
+            <div className="py-16 text-center text-muted-foreground text-sm flex items-center justify-center gap-2">
+              <RefreshCw className="w-4 h-4 animate-spin" /> Cargando historial...
+            </div>
+          )}
+
+          {!loading && sessions.length === 0 && (
+            <div className="py-16 text-center text-muted-foreground text-sm">
+              <History className="w-10 h-10 mx-auto mb-3 opacity-20" />
+              <p>No hay sesiones de caja registradas</p>
+            </div>
+          )}
+
+          {sessions.map((s: any) => {
+            const isExpanded = expandedId === s.id;
+            const net = (s.openingBalance || 0) + (s.totalIncome || 0) - (s.totalExpenses || 0);
+            const txs = expandedTxs[s.id] || [];
+
+            return (
+              <div key={s.id} className="border border-border rounded-xl overflow-hidden">
+                {/* Session row */}
+                <button
+                  className="w-full text-left px-4 py-3 hover:bg-muted/30 transition-colors flex items-center gap-3"
+                  onClick={() => toggleSession(s.id)}
+                >
+                  {/* Status dot */}
+                  <div className={cn("w-2 h-2 rounded-full shrink-0", s.status === "open" ? "bg-emerald-500" : "bg-slate-400")} />
+
+                  {/* Date & operator */}
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-sm font-semibold">{fmtDate(s.openedAt)}</span>
+                      {s.status === "open" && (
+                        <span className="text-xs bg-emerald-100 text-emerald-700 font-semibold rounded-full px-2 py-0.5">Activa</span>
+                      )}
+                    </div>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      Operador: {s.openedBy || "—"}
+                      {s.closedAt && <> · Cerrada: {fmtDate(s.closedAt)}</>}
+                    </p>
+                  </div>
+
+                  {/* Amounts */}
+                  <div className="hidden sm:flex items-center gap-5 text-right shrink-0">
+                    <div>
+                      <p className="text-xs text-muted-foreground">Apertura</p>
+                      <p className="text-sm font-semibold">{formatCOP(s.openingBalance || 0)}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-muted-foreground">Ingresos</p>
+                      <p className="text-sm font-semibold text-emerald-600">{formatCOP(s.totalIncome || 0)}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-muted-foreground">Egresos</p>
+                      <p className="text-sm font-semibold text-rose-600">{formatCOP(s.totalExpenses || 0)}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-muted-foreground">Balance</p>
+                      <p className={cn("text-sm font-bold", net >= 0 ? "text-emerald-600" : "text-rose-600")}>{formatCOP(net)}</p>
+                    </div>
+                  </div>
+
+                  <ChevronDown className={cn("w-4 h-4 text-muted-foreground shrink-0 ml-2 transition-transform", isExpanded && "rotate-180")} />
+                </button>
+
+                {/* Mobile amounts */}
+                {isExpanded && (
+                  <div className="sm:hidden grid grid-cols-4 gap-2 px-4 pb-2 border-b border-border text-center">
+                    {[["Apertura", s.openingBalance || 0, ""], ["Ingresos", s.totalIncome || 0, "text-emerald-600"], ["Egresos", s.totalExpenses || 0, "text-rose-600"], ["Balance", net, net >= 0 ? "text-emerald-600" : "text-rose-600"]].map(([lbl, val, cls]: any) => (
+                      <div key={lbl}>
+                        <p className="text-xs text-muted-foreground">{lbl}</p>
+                        <p className={cn("text-xs font-bold", cls)}>{formatCOP(val)}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Transactions */}
+                {isExpanded && (
+                  <div className="bg-muted/20 border-t border-border">
+                    {loadingTxs === s.id ? (
+                      <div className="py-6 text-center text-muted-foreground text-xs flex items-center justify-center gap-2">
+                        <RefreshCw className="w-3.5 h-3.5 animate-spin" /> Cargando movimientos...
+                      </div>
+                    ) : txs.length === 0 ? (
+                      <div className="py-5 text-center text-muted-foreground text-xs">Sin movimientos registrados</div>
+                    ) : (
+                      <table className="w-full text-xs">
+                        <thead>
+                          <tr className="text-muted-foreground">
+                            <th className="px-4 py-2 text-left font-semibold">Descripción</th>
+                            <th className="px-4 py-2 text-left font-semibold hidden sm:table-cell">Categoría</th>
+                            <th className="px-4 py-2 text-left font-semibold hidden sm:table-cell">Hora</th>
+                            <th className="px-4 py-2 text-right font-semibold">Monto</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border">
+                          {txs.map((t: any) => (
+                            <tr key={t.id} className="hover:bg-muted/30">
+                              <td className="px-4 py-2.5">{t.description || "—"}</td>
+                              <td className="px-4 py-2.5 hidden sm:table-cell text-muted-foreground capitalize">{t.category || t.type}</td>
+                              <td className="px-4 py-2.5 hidden sm:table-cell text-muted-foreground">
+                                {t.createdAt ? new Date(t.createdAt).toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit" }) : "—"}
+                              </td>
+                              <td className={cn("px-4 py-2.5 text-right font-bold", t.type === "income" ? "text-emerald-600" : "text-rose-600")}>
+                                {t.type === "income" ? "+" : "−"}{formatCOP(t.amount || 0)}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </motion.div>
+    </div>
+  );
+}
+
 // ─── Cash status widget (center of header) ────────────────────────────────
 function CashWidget() {
   const queryClient = useQueryClient();
@@ -99,6 +286,7 @@ function CashWidget() {
   const [operatorName, setOperatorName] = useState("");
   const ref = useRef<HTMLDivElement>(null);
   const [showCloseModal, setShowCloseModal] = useState(false);
+  const [showHistoryModal, setShowHistoryModal] = useState(false);
 
   useEffect(() => {
     function handleClick(e: MouseEvent) {
@@ -149,7 +337,7 @@ function CashWidget() {
                 <button title="Gastos" className="p-1.5 rounded-lg hover:bg-muted transition-colors">
                   <Minus className="w-3.5 h-3.5 text-red-500" />
                 </button>
-                <button title="Ver historial" className="p-1.5 rounded-lg hover:bg-muted transition-colors">
+                <button title="Ver historial de caja" onClick={() => setShowHistoryModal(true)} className="p-1.5 rounded-lg hover:bg-muted transition-colors">
                   <History className="w-3.5 h-3.5" />
                 </button>
               </div>
@@ -245,6 +433,12 @@ function CashWidget() {
             onClose={() => setShowCloseModal(false)}
             onClosed={handleClosed}
           />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {showHistoryModal && (
+          <CashHistoryModal onClose={() => setShowHistoryModal(false)} />
         )}
       </AnimatePresence>
     </>
