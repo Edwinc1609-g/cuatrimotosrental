@@ -9,7 +9,8 @@ import {
   ChevronLeft, ChevronRight, ChevronFirst, ChevronLast,
   CalendarDays, RefreshCw, Plus, Search, Map as MapIcon,
   ArrowLeft, Receipt, StickyNote, Info, Bike as BikeIcon, Clock, Users, Calendar as CalIcon, XCircle,
-  ShieldCheck, UserPlus, X, CheckCircle2, Building2, Layers, ChevronDown
+  ShieldCheck, UserPlus, X, CheckCircle2, Building2, Layers, ChevronDown,
+  Pencil, Save, Phone, FileText, AlertCircle
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { authFetch } from "@/lib/auth-fetch";
@@ -605,6 +606,249 @@ function paymentStatusLabel(totalPrice: number, paidAmount: number, status: stri
   return { label: "Con pagos parciales", cls: "bg-amber-100 text-amber-700 border border-amber-200" };
 }
 
+// ── Passenger Detail & Edit Modal ───────────────────────────────────────────
+function PassengerModal({ passenger, reservationId, onClose, onUpdated }: {
+  passenger: any;
+  reservationId: number;
+  onClose: () => void;
+  onUpdated: (updated: any) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState({
+    name: passenger.name || "",
+    documentType: passenger.documentType || "cedula",
+    documentNumber: passenger.documentNumber || "",
+    birthDate: passenger.birthDate || "",
+    phone: passenger.phone || "",
+    emergencyContact: passenger.emergencyContact || "",
+    emergencyPhone: passenger.emergencyPhone || "",
+  });
+
+  const set = (field: string, value: string) => setForm(f => ({ ...f, [field]: value }));
+
+  const handleSave = async () => {
+    if (!form.name.trim()) return toast({ title: "El nombre es obligatorio", variant: "destructive" });
+    setSaving(true);
+    try {
+      const updated = await authFetch(`/api/reservations/${reservationId}/passengers/${passenger.id}`, {
+        method: "PUT",
+        body: JSON.stringify(form),
+      });
+      onUpdated(updated);
+      setEditing(false);
+      toast({ title: "Pasajero actualizado" });
+    } catch (e: any) {
+      toast({ title: "Error al guardar", description: e.message, variant: "destructive" });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const docLabel = form.documentType === "cedula" ? "Cédula" : form.documentType === "passport" ? "Pasaporte" : "Documento";
+
+  return (
+    <div
+      className="fixed inset-0 z-[60] flex items-center justify-center p-4"
+      onClick={e => { if (e.target === e.currentTarget) onClose(); }}
+    >
+      <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
+      <motion.div
+        initial={{ opacity: 0, scale: 0.95, y: 10 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.95, y: 10 }}
+        transition={{ duration: 0.18 }}
+        className="relative bg-card border border-border rounded-2xl shadow-2xl w-full max-w-sm z-10 overflow-hidden"
+        onClick={e => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between px-5 pt-5 pb-4 border-b border-border">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 bg-emerald-100 rounded-xl flex items-center justify-center shrink-0">
+              <ShieldCheck className="w-5 h-5 text-emerald-600" />
+            </div>
+            <div>
+              <p className="font-bold text-base leading-tight">{passenger.name}</p>
+              <p className="text-xs text-muted-foreground mt-0.5">Datos del pasajero</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-1">
+            {!editing && (
+              <button
+                onClick={() => setEditing(true)}
+                className="p-2 rounded-xl hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
+                title="Editar"
+              >
+                <Pencil className="w-4 h-4" />
+              </button>
+            )}
+            <button onClick={onClose} className="p-2 rounded-xl hover:bg-muted text-muted-foreground transition-colors">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Body */}
+        <div className="p-5 space-y-4">
+          {!editing ? (
+            /* VIEW MODE */
+            <div className="space-y-3">
+              {/* Document */}
+              <div className="flex items-start gap-3">
+                <FileText className="w-4 h-4 text-muted-foreground shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-xs text-muted-foreground">{docLabel}</p>
+                  <p className="text-sm font-semibold">{passenger.documentNumber || <span className="text-muted-foreground italic">No registrado</span>}</p>
+                </div>
+              </div>
+
+              {/* Birth date */}
+              <div className="flex items-start gap-3">
+                <CalIcon className="w-4 h-4 text-muted-foreground shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-xs text-muted-foreground">Fecha de nacimiento</p>
+                  <p className="text-sm font-semibold">{passenger.birthDate || <span className="text-muted-foreground italic">No registrada</span>}</p>
+                </div>
+              </div>
+
+              {/* Phone */}
+              <div className="flex items-start gap-3">
+                <Phone className="w-4 h-4 text-muted-foreground shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-xs text-muted-foreground">Teléfono</p>
+                  <p className="text-sm font-semibold">{passenger.phone || <span className="text-muted-foreground italic">No registrado</span>}</p>
+                </div>
+              </div>
+
+              {/* Emergency */}
+              <div className="flex items-start gap-3">
+                <AlertCircle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-xs text-muted-foreground">Contacto de emergencia</p>
+                  {passenger.emergencyContact ? (
+                    <>
+                      <p className="text-sm font-semibold">{passenger.emergencyContact}</p>
+                      {passenger.emergencyPhone && <p className="text-xs text-muted-foreground mt-0.5">{passenger.emergencyPhone}</p>}
+                    </>
+                  ) : (
+                    <p className="text-sm text-muted-foreground italic">No registrado</p>
+                  )}
+                </div>
+              </div>
+
+              {(!passenger.documentNumber || !passenger.birthDate || !passenger.emergencyContact) && (
+                <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 flex items-center gap-2 text-xs text-amber-700">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  Información incompleta para el seguro. Presiona editar para completar.
+                </div>
+              )}
+            </div>
+          ) : (
+            /* EDIT MODE */
+            <div className="space-y-3">
+              <div>
+                <label className="text-xs font-semibold text-muted-foreground mb-1 block">Nombre completo *</label>
+                <input
+                  value={form.name}
+                  onChange={e => set("name", e.target.value)}
+                  className="w-full px-3 py-2.5 bg-background border border-border rounded-xl text-sm outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
+                  placeholder="Nombre completo"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="text-xs font-semibold text-muted-foreground mb-1 block">Tipo doc.</label>
+                  <select
+                    value={form.documentType}
+                    onChange={e => set("documentType", e.target.value)}
+                    className="w-full px-3 py-2.5 bg-background border border-border rounded-xl text-sm outline-none focus:ring-2 focus:ring-primary/30"
+                  >
+                    <option value="cedula">Cédula</option>
+                    <option value="passport">Pasaporte</option>
+                    <option value="other">Otro</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-muted-foreground mb-1 block">Número</label>
+                  <input
+                    value={form.documentNumber}
+                    onChange={e => set("documentNumber", e.target.value)}
+                    className="w-full px-3 py-2.5 bg-background border border-border rounded-xl text-sm outline-none focus:ring-2 focus:ring-primary/30"
+                    placeholder="Número"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="text-xs font-semibold text-muted-foreground mb-1 block">Fecha de nac.</label>
+                  <input
+                    type="date"
+                    value={form.birthDate}
+                    onChange={e => set("birthDate", e.target.value)}
+                    className="w-full px-3 py-2.5 bg-background border border-border rounded-xl text-sm outline-none focus:ring-2 focus:ring-primary/30"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-muted-foreground mb-1 block">Teléfono</label>
+                  <input
+                    value={form.phone}
+                    onChange={e => set("phone", e.target.value)}
+                    className="w-full px-3 py-2.5 bg-background border border-border rounded-xl text-sm outline-none focus:ring-2 focus:ring-primary/30"
+                    placeholder="Teléfono"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-muted-foreground mb-1 block">Contacto de emergencia</label>
+                <input
+                  value={form.emergencyContact}
+                  onChange={e => set("emergencyContact", e.target.value)}
+                  className="w-full px-3 py-2.5 bg-background border border-border rounded-xl text-sm outline-none focus:ring-2 focus:ring-primary/30"
+                  placeholder="Nombre del contacto"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-muted-foreground mb-1 block">Teléfono de emergencia</label>
+                <input
+                  value={form.emergencyPhone}
+                  onChange={e => set("emergencyPhone", e.target.value)}
+                  className="w-full px-3 py-2.5 bg-background border border-border rounded-xl text-sm outline-none focus:ring-2 focus:ring-primary/30"
+                  placeholder="Teléfono"
+                />
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Footer */}
+        {editing && (
+          <div className="flex gap-2 px-5 pb-5">
+            <button
+              onClick={() => { setEditing(false); setForm({ name: passenger.name || "", documentType: passenger.documentType || "cedula", documentNumber: passenger.documentNumber || "", birthDate: passenger.birthDate || "", phone: passenger.phone || "", emergencyContact: passenger.emergencyContact || "", emergencyPhone: passenger.emergencyPhone || "" }); }}
+              className="flex-1 py-2.5 border border-border rounded-xl text-sm font-semibold hover:bg-muted transition-colors"
+              disabled={saving}
+            >
+              Cancelar
+            </button>
+            <button
+              onClick={handleSave}
+              disabled={saving}
+              className="flex-1 py-2.5 bg-primary text-primary-foreground rounded-xl text-sm font-bold hover:opacity-90 transition-opacity disabled:opacity-50 flex items-center justify-center gap-2"
+            >
+              <Save className="w-4 h-4" />
+              {saving ? "Guardando..." : "Guardar"}
+            </button>
+          </div>
+        )}
+      </motion.div>
+    </div>
+  );
+}
+
 function AnimatePresencePanel({ reservation: initRes, onClose, routes, motos, onRefresh }: any) {
   const queryClient = useQueryClient();
   const [reservation, setReservation] = useState<any>(initRes);
@@ -616,6 +860,7 @@ function AnimatePresencePanel({ reservation: initRes, onClose, routes, motos, on
   const [loadingPassengers, setLoadingPassengers] = useState(false);
   const [pendingForms, setPendingForms] = useState<Record<number, any>>({});
   const [savingPassenger, setSavingPassenger] = useState<number | null>(null);
+  const [selectedPassenger, setSelectedPassenger] = useState<any | null>(null);
   const updateMut = useUpdateReservation();
 
   // Sync when parent reservation changes (e.g. clicking a different chip)
@@ -906,33 +1151,45 @@ function AnimatePresencePanel({ reservation: initRes, onClose, routes, motos, on
                 ) : (
                   <>
                     {/* Already registered passengers */}
-                    {passengers.map((p: any) => (
-                      <div key={p.id} className="bg-card border border-border rounded-xl p-4 flex items-start justify-between gap-3">
-                        <div className="flex items-start gap-3 min-w-0">
-                          <div className="w-8 h-8 bg-emerald-100 rounded-lg flex items-center justify-center shrink-0 mt-0.5">
-                            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                    {passengers.map((p: any) => {
+                      const incomplete = !p.documentNumber || !p.birthDate || !p.emergencyContact;
+                      return (
+                        <div
+                          key={p.id}
+                          onClick={() => setSelectedPassenger(p)}
+                          className="bg-card border border-border rounded-xl p-4 flex items-start justify-between gap-3 cursor-pointer hover:border-primary/40 hover:shadow-sm transition-all group"
+                        >
+                          <div className="flex items-start gap-3 min-w-0">
+                            <div className={cn("w-8 h-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5", incomplete ? "bg-amber-100" : "bg-emerald-100")}>
+                              {incomplete
+                                ? <AlertCircle className="w-4 h-4 text-amber-500" />
+                                : <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                              }
+                            </div>
+                            <div className="min-w-0">
+                              <p className="font-semibold text-sm">{p.name}</p>
+                              {p.documentNumber
+                                ? <p className="text-xs text-muted-foreground">{p.documentType === "cedula" ? "Cédula" : p.documentType === "passport" ? "Pasaporte" : "Doc"}: {p.documentNumber}</p>
+                                : <p className="text-xs text-amber-500">Sin documento</p>
+                              }
+                              {p.birthDate && <p className="text-xs text-muted-foreground">Nac: {p.birthDate}</p>}
+                              {p.emergencyContact && (
+                                <p className="text-xs text-muted-foreground">🚨 {p.emergencyContact}{p.emergencyPhone ? ` · ${p.emergencyPhone}` : ""}</p>
+                              )}
+                            </div>
                           </div>
-                          <div className="min-w-0">
-                            <p className="font-semibold text-sm">{p.name}</p>
-                            {p.documentNumber && (
-                              <p className="text-xs text-muted-foreground">
-                                {p.documentType === "cedula" ? "Cédula" : p.documentType === "passport" ? "Pasaporte" : "Doc"}: {p.documentNumber}
-                              </p>
-                            )}
-                            {p.birthDate && <p className="text-xs text-muted-foreground">Nac: {p.birthDate}</p>}
-                            {p.emergencyContact && (
-                              <p className="text-xs text-muted-foreground">🚨 {p.emergencyContact}{p.emergencyPhone ? ` · ${p.emergencyPhone}` : ""}</p>
-                            )}
+                          <div className="flex items-center gap-1 shrink-0">
+                            <span className="text-xs text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity mr-1">Ver</span>
+                            <button
+                              onClick={e => { e.stopPropagation(); handleRemovePassenger(p.id, p.name); }}
+                              className="p-1.5 rounded-lg hover:bg-rose-50 text-muted-foreground hover:text-rose-500 transition-colors"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
                           </div>
                         </div>
-                        <button
-                          onClick={() => handleRemovePassenger(p.id, p.name)}
-                          className="p-1.5 rounded-lg hover:bg-rose-50 text-muted-foreground hover:text-rose-500 transition-colors shrink-0"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    ))}
+                      );
+                    })}
 
                     {/* Pending forms for missing passengers */}
                     {Object.keys(pendingForms).map(idxStr => {
@@ -1136,6 +1393,21 @@ function AnimatePresencePanel({ reservation: initRes, onClose, routes, motos, on
           </div>
         </div>
       </motion.div>
+
+      {/* Passenger detail / edit modal */}
+      <AnimatePresence>
+        {selectedPassenger && (
+          <PassengerModal
+            passenger={selectedPassenger}
+            reservationId={reservation.id}
+            onClose={() => setSelectedPassenger(null)}
+            onUpdated={(updated) => {
+              setPassengers(prev => prev.map(p => p.id === updated.id ? updated : p));
+              setSelectedPassenger(updated);
+            }}
+          />
+        )}
+      </AnimatePresence>
 
       {/* Payment modal */}
       <AnimatePresence>
