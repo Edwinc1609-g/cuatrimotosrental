@@ -59,6 +59,7 @@ export default function CalendarPage() {
   const [view, setView] = useState<"7" | "14" | "30">("14");
   const [search, setSearch] = useState("");
   const [selectedReservation, setSelectedReservation] = useState<any>(null);
+  const [showCancelledPanel, setShowCancelledPanel] = useState(false);
   const [selectedGroup, setSelectedGroup] = useState<{
     reservations: any[];
     routeName: string;
@@ -87,6 +88,7 @@ export default function CalendarPage() {
   function getReservationsForRouteAndDay(routeId: number, day: Date) {
     return (reservations || []).filter(r => {
       if (r.tourRouteId !== routeId) return false;
+      if (r.status === "cancelled") return false;
       try {
         return isSameDay(parseISO(r.date), day);
       } catch { return false; }
@@ -187,6 +189,33 @@ export default function CalendarPage() {
         >
           <RefreshCw className={cn("w-3.5 h-3.5 sm:w-4 sm:h-4 text-muted-foreground transition-transform", fetchingRes && "animate-spin")} />
         </button>
+
+        {/* Cancelled reservations button */}
+        {(() => {
+          const cancelledCount = (reservations || []).filter(r => r.status === "cancelled").length;
+          return (
+            <button
+              onClick={() => { setShowCancelledPanel(v => !v); setSelectedReservation(null); setSelectedGroup(null); }}
+              className={cn(
+                "flex items-center gap-1 p-1.5 border rounded-lg transition-colors",
+                showCancelledPanel
+                  ? "border-red-300 bg-red-50 text-red-600"
+                  : "border-border hover:bg-muted text-muted-foreground"
+              )}
+              title="Ver reservas canceladas"
+            >
+              <XCircle className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              {cancelledCount > 0 && (
+                <span className={cn(
+                  "text-[10px] font-bold leading-none min-w-[14px] h-3.5 flex items-center justify-center rounded-full px-1",
+                  showCancelledPanel ? "bg-red-500 text-white" : "bg-muted-foreground/20 text-muted-foreground"
+                )}>
+                  {cancelledCount}
+                </span>
+              )}
+            </button>
+          );
+        })()}
 
         <Link href="/reservations">
           <span className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 bg-primary text-primary-foreground rounded-lg text-xs sm:text-sm font-semibold cursor-pointer hover:bg-primary/90 transition-colors">
@@ -430,7 +459,205 @@ export default function CalendarPage() {
           />
         )}
       </AnimatePresence>
+
+      {/* ── Cancelled reservations panel ──────────────────────────── */}
+      <AnimatePresence>
+        {showCancelledPanel && (
+          <CancelledPanel
+            reservations={(reservations || []).filter(r => r.status === "cancelled")}
+            routes={routes || []}
+            motos={motos || []}
+            onClose={() => setShowCancelledPanel(false)}
+            onRestored={() => { refetch(); }}
+          />
+        )}
+      </AnimatePresence>
     </div>
+  );
+}
+
+
+// ── CancelledPanel ────────────────────────────────────────────────────────────
+function CancelledPanel({ reservations, routes, motos, onClose, onRestored }: {
+  reservations: any[];
+  routes: any[];
+  motos: any[];
+  onClose: () => void;
+  onRestored: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const [restoringId, setRestoringId] = useState<number | null>(null);
+  const [errors, setErrors] = useState<Record<number, string>>({});
+
+  const routeMap = Object.fromEntries(routes.map(r => [r.id, r]));
+  const motoMap = Object.fromEntries(motos.map(m => [m.id, m]));
+
+  const sorted = [...reservations].sort((a, b) =>
+    (b.date + b.startTime).localeCompare(a.date + a.startTime)
+  );
+
+  const handleRestore = async (r: any) => {
+    const route = routeMap[r.tourRouteId];
+    if (!route) return;
+
+    setRestoringId(r.id);
+    setErrors(prev => ({ ...prev, [r.id]: "" }));
+
+    try {
+      // Check moto availability for the same slot
+      const params = new URLSearchParams({
+        date: r.date,
+        startTime: r.startTime,
+        durationMinutes: String(route.durationMinutes),
+        excludeReservationId: String(r.id),
+      });
+      const available: any[] = await authFetch(`/api/motos/availability?${params.toString()}`);
+      const motoAvailable = available.some((m: any) => m.id === r.motoId);
+
+      if (!motoAvailable) {
+        const moto = motoMap[r.motoId];
+        const route = routeMap[r.tourRouteId];
+        setErrors(prev => ({
+          ...prev,
+          [r.id]: `Para esta hora no está disponible: ya hay una reserva el ${format(parseISO(r.date), "dd/MM/yyyy", { locale: es })} a las ${r.startTime} para esta ruta. Por favor selecciona fecha y hora diferente.`,
+        }));
+        return;
+      }
+
+      // Restore the reservation
+      await authFetch(`/api/reservations/${r.id}`, {
+        method: "PUT",
+        body: JSON.stringify({ status: "pending" }),
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/reservations"] });
+      toast({ title: `Reserva ${r.reservationCode} restaurada` });
+      onRestored();
+    } catch (err: any) {
+      setErrors(prev => ({ ...prev, [r.id]: err.message || "Error al restaurar" }));
+    } finally {
+      setRestoringId(null);
+    }
+  };
+
+  return (
+    <>
+      {/* Backdrop — clicking it closes the panel */}
+      <div
+        className="fixed inset-0 z-30 bg-transparent"
+        onClick={onClose}
+      />
+      <motion.div
+        initial={{ x: "100%" }}
+        animate={{ x: 0 }}
+        exit={{ x: "100%" }}
+        transition={{ type: "spring", stiffness: 300, damping: 30 }}
+        className="fixed right-0 top-0 h-full z-40 flex flex-col bg-card border-l border-border shadow-2xl"
+        style={{ width: "min(420px, 100vw)" }}
+        onClick={e => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between px-5 py-4 border-b border-border shrink-0">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-red-100 flex items-center justify-center">
+              <XCircle className="w-5 h-5 text-red-500" />
+            </div>
+            <div>
+              <h2 className="font-bold text-base">Reservas canceladas</h2>
+              <p className="text-xs text-muted-foreground">{sorted.length} reserva{sorted.length !== 1 ? "s" : ""} en el período</p>
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            aria-label="Cerrar panel"
+            title="Cerrar"
+            className="p-2 rounded-xl hover:bg-muted text-muted-foreground transition-colors"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+      {/* List */}
+      <div className="flex-1 overflow-y-auto p-4 space-y-3">
+        {sorted.length === 0 ? (
+          <div className="py-16 text-center text-muted-foreground">
+            <CheckCircle2 className="w-10 h-10 mx-auto mb-3 text-emerald-400 opacity-60" />
+            <p className="font-semibold">Sin cancelaciones</p>
+            <p className="text-sm mt-1">No hay reservas canceladas en el período visible.</p>
+          </div>
+        ) : (
+          sorted.map(r => {
+            const route = routeMap[r.tourRouteId];
+            const moto = r.motoId ? motoMap[r.motoId] : null;
+            const alliance = (r as any).alliance;
+            const err = errors[r.id];
+            const isRestoring = restoringId === r.id;
+
+            return (
+              <div key={r.id} className="border border-red-200 bg-red-50/40 rounded-xl p-4 space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-bold text-sm text-foreground">{r.reservationCode}</span>
+                      <span className="text-xs bg-red-100 text-red-600 border border-red-200 rounded-full px-2 py-0.5 font-semibold">Cancelada</span>
+                    </div>
+                    <p className="text-sm font-medium text-foreground mt-0.5 truncate">{r.clientName}</p>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-1">
+                      <span className="text-xs text-muted-foreground flex items-center gap-1">
+                        <CalIcon className="w-3 h-3" />
+                        {format(parseISO(r.date), "dd MMM yyyy", { locale: es })} · {r.startTime}
+                      </span>
+                      {route && (
+                        <span className="text-xs text-muted-foreground flex items-center gap-1">
+                          <MapIcon className="w-3 h-3" />
+                          {route.name}
+                        </span>
+                      )}
+                      {moto && (
+                        <span className="text-xs text-muted-foreground flex items-center gap-1">
+                          <BikeIcon className="w-3 h-3" />
+                          {moto.name}
+                        </span>
+                      )}
+                    </div>
+                    {r.totalPrice > 0 && (
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        Total: <span className="font-semibold text-foreground">{formatCurrency(r.totalPrice)}</span>
+                        {r.paidAmount > 0 && <span className="ml-1">(Pagado: {formatCurrency(r.paidAmount)})</span>}
+                      </p>
+                    )}
+                    {alliance && (
+                      <p className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
+                        <Building2 className="w-3 h-3" />
+                        {alliance.name}
+                      </p>
+                    )}
+                  </div>
+                  <button
+                    onClick={() => handleRestore(r)}
+                    disabled={isRestoring}
+                    className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 text-white rounded-xl text-xs font-bold hover:bg-emerald-700 transition-colors disabled:opacity-50"
+                  >
+                    {isRestoring
+                      ? <RefreshCw className="w-3 h-3 animate-spin" />
+                      : <CheckCircle2 className="w-3 h-3" />
+                    }
+                    {isRestoring ? "..." : "Restaurar"}
+                  </button>
+                </div>
+
+                {err && (
+                  <div className="flex items-start gap-2 p-2.5 bg-amber-50 border border-amber-200 rounded-lg">
+                    <AlertCircle className="w-3.5 h-3.5 text-amber-500 mt-0.5 shrink-0" />
+                    <p className="text-xs text-amber-700">{err}</p>
+                  </div>
+                )}
+              </div>
+            );
+          })
+        )}
+      </div>
+    </motion.div>
+    </>
   );
 }
 
