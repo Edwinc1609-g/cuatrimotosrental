@@ -40,6 +40,12 @@ router.get("/reservations", requireAuth, async (req, res) => {
     if (startDate) conditions.push(gte(reservationsTable.date, startDate));
     if (endDate) conditions.push(lte(reservationsTable.date, endDate));
     if (status) conditions.push(eq(reservationsTable.status, status));
+    if ((req.query as any).pendingCommissions === "true") {
+      conditions.push(eq(reservationsTable.commissionPaid, false));
+      conditions.push(ne(reservationsTable.status, "cancelled"));
+      conditions.push(sql`${reservationsTable.allianceId} IS NOT NULL`);
+      conditions.push(sql`${reservationsTable.commissionAmount} > 0`);
+    }
     query = query.where(and(...conditions));
 
     const rows = await query.orderBy(reservationsTable.date, reservationsTable.startTime);
@@ -299,11 +305,12 @@ router.get("/reservations/:id/payments", requireAuth, async (req, res) => {
 });
 
 // POST /reservations/:id/pay-commission — pay the alliance commission for a reservation
+// Body: { paidBy?, amount? (override), openCashIfClosed?, openingBalance? }
 router.post("/reservations/:id/pay-commission", requireAuth, async (req, res) => {
   try {
     const cid = req.auth!.companyId;
     const id = parseInt(req.params.id);
-    const { paidBy } = req.body;
+    const { paidBy, amount: amountOverride, openCashIfClosed, openingBalance, openedBy } = req.body;
 
     const [reservation] = await db.select().from(reservationsTable)
       .where(and(eq(reservationsTable.id, id), eq(reservationsTable.companyId, cid)));
@@ -312,27 +319,45 @@ router.post("/reservations/:id/pay-commission", requireAuth, async (req, res) =>
     if ((reservation as any).commissionPaid) return res.status(400).json({ error: "La comisión ya fue pagada" });
     if (!reservation.commissionAmount || reservation.commissionAmount <= 0) return res.status(400).json({ error: "Esta reserva no tiene comisión pendiente" });
 
-    const [session] = await db.select().from(cashSessionsTable)
+    // Resolve cash session — optionally auto-open if requested
+    let [session] = await db.select().from(cashSessionsTable)
       .where(and(eq(cashSessionsTable.companyId, cid), eq(cashSessionsTable.status, "open")));
-    if (!session) return res.status(400).json({ error: "NO_CASH_SESSION" });
+
+    if (!session) {
+      if (!openCashIfClosed) return res.status(400).json({ error: "NO_CASH_SESSION" });
+      // Open a new session automatically
+      [session] = await db.insert(cashSessionsTable).values({
+        companyId: cid,
+        openingBalance: parseFloat(openingBalance) || 0,
+        openedBy: openedBy || paidBy || "Sistema",
+        status: "open",
+        totalIncome: 0,
+        totalExpenses: 0,
+      }).returning();
+    }
 
     const [alliance] = await db.select().from(alliancesTable)
       .where(and(eq(alliancesTable.id, reservation.allianceId), eq(alliancesTable.companyId, cid)));
+
+    // Use override amount if provided and valid, otherwise use calculated commission
+    const commissionAmt = (amountOverride !== undefined && !isNaN(parseFloat(amountOverride)) && parseFloat(amountOverride) > 0)
+      ? parseFloat(amountOverride)
+      : reservation.commissionAmount;
 
     const [tx] = await db.insert(cashTransactionsTable).values({
       cashSessionId: session.id,
       type: "expense",
       category: "alliance_commission",
       description: `Comisión ${alliance?.name || "alianza"} — Reserva ${reservation.reservationCode}`,
-      amount: reservation.commissionAmount,
+      amount: commissionAmt,
       reservationId: id,
       allianceId: reservation.allianceId,
-      commissionAmount: reservation.commissionAmount,
+      commissionAmount: commissionAmt,
       createdBy: paidBy || "Sistema",
     }).returning();
 
     await db.update(cashSessionsTable)
-      .set({ totalExpenses: (session.totalExpenses || 0) + reservation.commissionAmount })
+      .set({ totalExpenses: (session.totalExpenses || 0) + commissionAmt })
       .where(eq(cashSessionsTable.id, session.id));
 
     const [updated] = await db.update(reservationsTable)
@@ -345,6 +370,7 @@ router.post("/reservations/:id/pay-commission", requireAuth, async (req, res) =>
     res.status(201).json({
       transaction: { ...tx, createdAt: tx.createdAt?.toISOString?.() || tx.createdAt },
       reservation: formatReservation(updated, route, moto, alliance),
+      session: { ...session, openedAt: session.openedAt?.toISOString?.() },
     });
   } catch (err) { req.log.error(err); res.status(500).json({ error: "Internal server error" }); }
 });
