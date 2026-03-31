@@ -247,6 +247,14 @@ function ResDetailPanel({ res, onClose, onEdit, onDelete }: { res: Reservation, 
   const [payStats, setPayStats] = useState({ paidAmount: res.paidAmount, pendingAmount: res.pendingAmount ?? (res.totalPrice - res.paidAmount) });
   const [commissionPaid, setCommissionPaid] = useState<boolean>(!!(res as any).commissionPaid);
   const [payingCommission, setPayingCommission] = useState(false);
+  const [anticipos, setAnticipos] = useState<any[]>([]);
+  const [registeringAnticipo, setRegisteringAnticipo] = useState<number | null>(null);
+
+  useEffect(() => {
+    authFetch(`/api/reservations/${res.id}/anticipos`)
+      .then(data => setAnticipos(Array.isArray(data) ? data : []))
+      .catch(() => {});
+  }, [res.id]);
 
   const addPassengerMut = useMutation({
     mutationFn: (data: any) => authFetch(`/api/reservations/${res.id}/passengers`, {
@@ -401,9 +409,9 @@ function ResDetailPanel({ res, onClose, onEdit, onDelete }: { res: Reservation, 
               {payStats.pendingAmount > 0 && (
                 <button
                   onClick={() => setShowPayModal(true)}
-                  className="w-full mt-1 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-colors"
+                  className="w-full mt-1 py-2.5 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-colors"
                 >
-                  <Banknote className="w-4 h-4" /> Agregar abono
+                  <Banknote className="w-4 h-4" /> Registrar anticipo
                 </button>
               )}
               {payStats.pendingAmount <= 0 && (
@@ -412,6 +420,60 @@ function ResDetailPanel({ res, onClose, onEdit, onDelete }: { res: Reservation, 
                 </div>
               )}
             </div>
+
+            {/* Lista de anticipos */}
+            {anticipos.length > 0 && (
+              <div className="mt-3 space-y-2">
+                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Anticipos registrados</p>
+                {anticipos.map(a => (
+                  <div key={a.id} className="border border-border rounded-xl p-3 space-y-2 bg-muted/20">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-bold">{formatCurrency(a.amount)}</p>
+                        <p className="text-xs text-muted-foreground truncate">{a.description}</p>
+                        {a.paidBy && <p className="text-xs text-muted-foreground">Recibido por: {a.paidBy}</p>}
+                        {a.paymentMethod && <p className="text-xs text-muted-foreground">{a.paymentMethod.name}</p>}
+                      </div>
+                      {a.registeredToCash ? (
+                        <span className="shrink-0 flex items-center gap-1 text-xs font-bold text-emerald-600 bg-emerald-50 border border-emerald-200 rounded-full px-2 py-0.5">
+                          <ShieldCheck className="w-3 h-3" /> En caja
+                        </span>
+                      ) : (
+                        <span className="shrink-0 text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded-full px-2 py-0.5 font-semibold">
+                          Pendiente caja
+                        </span>
+                      )}
+                    </div>
+                    {!a.registeredToCash && (
+                      <button
+                        onClick={async () => {
+                          setRegisteringAnticipo(a.id);
+                          try {
+                            await authFetch(`/api/reservations/${res.id}/anticipos/${a.id}/register-to-cash`, { method: "POST" });
+                            setAnticipos(prev => prev.map(x => x.id === a.id ? { ...x, registeredToCash: true } : x));
+                            queryClient.invalidateQueries({ queryKey: ["/api/cash-sessions/current"] });
+                            toast({ title: `Anticipo de ${formatCurrency(a.amount)} registrado en la caja` });
+                          } catch (e: any) {
+                            if (e.message === "NO_CASH_SESSION") {
+                              toast({ title: "Caja cerrada", description: "Abre la caja antes de registrar el anticipo", variant: "destructive" });
+                            } else {
+                              toast({ title: "Error", description: e.message, variant: "destructive" });
+                            }
+                          } finally {
+                            setRegisteringAnticipo(null);
+                          }
+                        }}
+                        disabled={registeringAnticipo === a.id}
+                        className="w-full py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
+                      >
+                        <Banknote className="w-3.5 h-3.5" />
+                        {registeringAnticipo === a.id ? "Registrando..." : "Registrar anticipo a la caja actual"}
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
             {res.alliance && res.commissionAmount > 0 && (
               <div className="mt-4 p-4 bg-indigo-50 border border-indigo-100 rounded-xl space-y-3">
                 <div className="flex items-start justify-between gap-3">
@@ -476,7 +538,9 @@ function ResDetailPanel({ res, onClose, onEdit, onDelete }: { res: Reservation, 
                 });
                 setShowPayModal(false);
                 queryClient.invalidateQueries({ queryKey: ["/api/reservations"] });
-                toast({ title: "Abono registrado exitosamente" });
+                authFetch(`/api/reservations/${res.id}/anticipos`)
+                  .then(data => setAnticipos(Array.isArray(data) ? data : []))
+                  .catch(() => {});
               }}
             />
           )}

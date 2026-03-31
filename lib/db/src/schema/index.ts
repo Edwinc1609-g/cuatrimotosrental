@@ -12,3 +12,4 @@ export * from "./businessSettings";
 export * from "./reservationPassengers";
 export * from "./clients";
 export * from "./expenseCategories";
+export * from "./anticipos";

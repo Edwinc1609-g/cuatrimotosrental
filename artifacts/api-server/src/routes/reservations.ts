@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { db, reservationsTable, tourRoutesTable, motosTable, alliancesTable, cashSessionsTable, cashTransactionsTable, paymentMethodsTable } from "@workspace/db";
+import { db, reservationsTable, tourRoutesTable, motosTable, alliancesTable, cashSessionsTable, cashTransactionsTable, paymentMethodsTable, anticiposTable } from "@workspace/db";
 import { usersTable } from "@workspace/db/schema";
 import { eq, and, gte, lte, sql, ne } from "drizzle-orm";
 import { requireAuth } from "../middleware/auth";
@@ -301,6 +301,130 @@ router.get("/reservations/:id/payments", requireAuth, async (req, res) => {
     const pmMap = Object.fromEntries(pms.map(p => [p.id, p]));
 
     res.json(txs.map(t => ({ ...t, createdAt: t.createdAt?.toISOString?.() || t.createdAt, paymentMethod: t.paymentMethodId ? pmMap[t.paymentMethodId] : null })));
+  } catch (err) { req.log.error(err); res.status(500).json({ error: "Internal server error" }); }
+});
+
+// POST /reservations/:id/anticipos — register an anticipo WITHOUT touching the cash register
+router.post("/reservations/:id/anticipos", requireAuth, async (req, res) => {
+  try {
+    const cid = req.auth!.companyId;
+    const id = parseInt(req.params.id);
+    const { amount, paymentMethodId, description, paidBy } = req.body;
+
+    if (!amount || isNaN(parseFloat(amount)) || parseFloat(amount) <= 0) {
+      return res.status(400).json({ error: "amount must be a positive number" });
+    }
+
+    const [reservation] = await db.select().from(reservationsTable)
+      .where(and(eq(reservationsTable.id, id), eq(reservationsTable.companyId, cid)));
+    if (!reservation) return res.status(404).json({ error: "Reservation not found" });
+
+    const amt = parseFloat(amount);
+
+    let paymentMethodName = "Efectivo";
+    if (paymentMethodId) {
+      const [pm] = await db.select().from(paymentMethodsTable)
+        .where(and(eq(paymentMethodsTable.id, parseInt(paymentMethodId)), eq(paymentMethodsTable.companyId, cid)));
+      if (pm) paymentMethodName = pm.name;
+    }
+
+    const desc = description || `Anticipo reserva ${reservation.reservationCode} — ${paymentMethodName}`;
+
+    const [anticipo] = await db.insert(anticiposTable).values({
+      companyId: cid,
+      reservationId: id,
+      amount: amt,
+      paymentMethodId: paymentMethodId ? parseInt(paymentMethodId) : null,
+      description: desc,
+      paidBy: paidBy || "Operador",
+    }).returning();
+
+    const newPaid = (reservation.paidAmount || 0) + amt;
+    const newStatus = newPaid >= (reservation.totalPrice || 0) ? "confirmed" : reservation.status;
+    const [updated] = await db.update(reservationsTable)
+      .set({ paidAmount: newPaid, ...(newStatus !== reservation.status && { status: newStatus }) })
+      .where(eq(reservationsTable.id, id)).returning();
+
+    res.status(201).json({
+      anticipo: { ...anticipo, createdAt: anticipo.createdAt?.toISOString?.() || anticipo.createdAt },
+      reservation: formatReservation(updated),
+    });
+  } catch (err) { req.log.error(err); res.status(500).json({ error: "Internal server error" }); }
+});
+
+// GET /reservations/:id/anticipos — list anticipos for a reservation
+router.get("/reservations/:id/anticipos", requireAuth, async (req, res) => {
+  try {
+    const cid = req.auth!.companyId;
+    const id = parseInt(req.params.id);
+
+    const [reservation] = await db.select().from(reservationsTable)
+      .where(and(eq(reservationsTable.id, id), eq(reservationsTable.companyId, cid)));
+    if (!reservation) return res.status(404).json({ error: "Not found" });
+
+    const anticipos = await db.select().from(anticiposTable)
+      .where(and(eq(anticiposTable.reservationId, id), eq(anticiposTable.companyId, cid)))
+      .orderBy(anticiposTable.createdAt);
+
+    const pmIds = [...new Set(anticipos.map(a => a.paymentMethodId).filter(Boolean))];
+    const pms = pmIds.length > 0
+      ? await db.select().from(paymentMethodsTable)
+          .where(and(sql`${paymentMethodsTable.id} = ANY(ARRAY[${sql.join(pmIds.map(id => sql`${id}`), sql`, `)}]::int[])`, eq(paymentMethodsTable.companyId, cid)))
+      : [];
+    const pmMap = Object.fromEntries(pms.map(p => [p.id, p]));
+
+    res.json(anticipos.map(a => ({
+      ...a,
+      createdAt: a.createdAt?.toISOString?.() || a.createdAt,
+      paymentMethod: a.paymentMethodId ? pmMap[a.paymentMethodId] : null,
+      registeredToCash: !!a.cashTransactionId,
+    })));
+  } catch (err) { req.log.error(err); res.status(500).json({ error: "Internal server error" }); }
+});
+
+// POST /reservations/:id/anticipos/:anticipoId/register-to-cash — push anticipo into the cash register
+router.post("/reservations/:id/anticipos/:anticipoId/register-to-cash", requireAuth, async (req, res) => {
+  try {
+    const cid = req.auth!.companyId;
+    const id = parseInt(req.params.id);
+    const anticipoId = parseInt(req.params.anticipoId);
+
+    const [anticipo] = await db.select().from(anticiposTable)
+      .where(and(eq(anticiposTable.id, anticipoId), eq(anticiposTable.reservationId, id), eq(anticiposTable.companyId, cid)));
+    if (!anticipo) return res.status(404).json({ error: "Anticipo not found" });
+    if (anticipo.cashTransactionId) return res.status(400).json({ error: "Este anticipo ya fue registrado en caja" });
+
+    const [session] = await db.select().from(cashSessionsTable)
+      .where(and(eq(cashSessionsTable.companyId, cid), eq(cashSessionsTable.status, "open")));
+    if (!session) return res.status(400).json({ error: "NO_CASH_SESSION" });
+
+    const [reservation] = await db.select().from(reservationsTable)
+      .where(and(eq(reservationsTable.id, id), eq(reservationsTable.companyId, cid)));
+    if (!reservation) return res.status(404).json({ error: "Reservation not found" });
+
+    const [tx] = await db.insert(cashTransactionsTable).values({
+      cashSessionId: session.id,
+      type: "income",
+      category: "reservation_payment",
+      description: anticipo.description || `Anticipo reserva ${reservation.reservationCode}`,
+      amount: anticipo.amount,
+      reservationId: id,
+      paymentMethodId: anticipo.paymentMethodId,
+      createdBy: anticipo.paidBy || "Operador",
+    }).returning();
+
+    await db.update(cashSessionsTable)
+      .set({ totalIncome: (session.totalIncome || 0) + anticipo.amount })
+      .where(eq(cashSessionsTable.id, session.id));
+
+    const [updated] = await db.update(anticiposTable)
+      .set({ cashTransactionId: tx.id })
+      .where(eq(anticiposTable.id, anticipoId)).returning();
+
+    res.status(201).json({
+      anticipo: { ...updated, createdAt: updated.createdAt?.toISOString?.() || updated.createdAt, registeredToCash: true },
+      transaction: { ...tx, createdAt: tx.createdAt?.toISOString?.() || tx.createdAt },
+    });
   } catch (err) { req.log.error(err); res.status(500).json({ error: "Internal server error" }); }
 });
 
