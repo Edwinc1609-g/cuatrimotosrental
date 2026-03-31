@@ -17,6 +17,7 @@ import migrationRouter from "./migration";
 import reportsRouter from "./reports";
 import expenseCategoriesRouter from "./expenseCategories";
 import expensesRouter from "./expenses";
+import anticiposRouter from "./anticipos";
 
 const router: IRouter = Router();
 
@@ -38,5 +39,6 @@ router.use(migrationRouter);
 router.use(reportsRouter);
 router.use(expenseCategoriesRouter);
 router.use(expensesRouter);
+router.use(anticiposRouter);
 
 export default router;
