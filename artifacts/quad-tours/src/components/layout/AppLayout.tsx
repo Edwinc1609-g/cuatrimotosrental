@@ -493,27 +493,29 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             </div>
           </Link>
 
-          {/* Nav items */}
-          {sidebarIcons.map(({ href, icon: Icon, label }) => {
-            const isActive = location === href;
-            return (
-              <Link key={href} href={href}>
-                <span
-                  className={cn(
-                    "flex items-center gap-3 mx-1.5 px-2.5 h-10 rounded-xl transition-all cursor-pointer",
-                    isActive
-                      ? "bg-primary text-primary-foreground shadow-md"
-                      : "text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-foreground"
-                  )}
-                >
-                  <Icon className="w-5 h-5 shrink-0" />
-                  <span className="text-sm font-medium whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-150">
-                    {label}
+          {/* Nav items — scrollable */}
+          <div className="flex-1 overflow-y-auto overflow-x-hidden [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-sidebar-border/60 [&::-webkit-scrollbar-track]:transparent flex flex-col gap-0.5">
+            {sidebarIcons.map(({ href, icon: Icon, label }) => {
+              const isActive = location === href;
+              return (
+                <Link key={href} href={href}>
+                  <span
+                    className={cn(
+                      "flex items-center gap-3 mx-1.5 px-2.5 h-10 rounded-xl transition-all cursor-pointer",
+                      isActive
+                        ? "bg-primary text-primary-foreground shadow-md"
+                        : "text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-foreground"
+                    )}
+                  >
+                    <Icon className="w-5 h-5 shrink-0" />
+                    <span className="text-sm font-medium whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-150">
+                      {label}
+                    </span>
                   </span>
-                </span>
-              </Link>
-            );
-          })}
+                </Link>
+              );
+            })}
+          </div>
 
           {/* Bottom: settings + avatar */}
           <div className="mt-auto flex flex-col gap-0.5">
