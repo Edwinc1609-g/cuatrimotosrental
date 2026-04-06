@@ -472,65 +472,80 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex h-screen bg-background text-foreground overflow-hidden">
 
-      {/* ── Narrow icon-only left sidebar (desktop only) ─────────────── */}
-      <aside className="hidden lg:flex flex-col w-16 bg-sidebar border-r border-sidebar-border z-20 items-center py-3 gap-1">
-        <Link href="/">
-          <div className="mb-4 mt-1 cursor-pointer" title={settings.name}>
-            <div className="w-9 h-9 bg-primary rounded-xl flex items-center justify-center overflow-hidden">
-              {settings.logoUrl ? (
-                <img src={settings.logoUrl} alt="Logo" className="w-full h-full object-contain p-0.5"
-                  onError={e => { (e.target as HTMLImageElement).style.display = "none"; }} />
-              ) : (
-                <Bike className="w-5 h-5 text-primary-foreground" />
-              )}
-            </div>
-          </div>
-        </Link>
+      {/* ── Hover-expand left sidebar (desktop only) ─────────────────── */}
+      <div className="hidden lg:block shrink-0 relative w-16">
+        <aside className="group absolute inset-y-0 left-0 flex flex-col bg-sidebar border-r border-sidebar-border z-30 py-3 gap-0.5 overflow-hidden transition-[width,box-shadow] duration-200 ease-in-out w-16 hover:w-56 hover:shadow-xl">
 
-        {sidebarIcons.map(({ href, icon: Icon, label }) => {
-          const isActive = location === href;
-          return (
-            <Link key={href} href={href}>
+          {/* Logo + company name */}
+          <Link href="/">
+            <div className="mb-3 mt-1 flex items-center gap-3 px-3.5 cursor-pointer">
+              <div className="w-9 h-9 shrink-0 bg-primary rounded-xl flex items-center justify-center overflow-hidden">
+                {settings.logoUrl ? (
+                  <img src={settings.logoUrl} alt="Logo" className="w-full h-full object-contain p-0.5"
+                    onError={e => { (e.target as HTMLImageElement).style.display = "none"; }} />
+                ) : (
+                  <Bike className="w-5 h-5 text-primary-foreground" />
+                )}
+              </div>
+              <span className="font-bold text-sm text-sidebar-foreground whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-150 truncate">
+                {settings.name}
+              </span>
+            </div>
+          </Link>
+
+          {/* Nav items */}
+          {sidebarIcons.map(({ href, icon: Icon, label }) => {
+            const isActive = location === href;
+            return (
+              <Link key={href} href={href}>
+                <span
+                  className={cn(
+                    "flex items-center gap-3 mx-1.5 px-2.5 h-10 rounded-xl transition-all cursor-pointer",
+                    isActive
+                      ? "bg-primary text-primary-foreground shadow-md"
+                      : "text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-foreground"
+                  )}
+                >
+                  <Icon className="w-5 h-5 shrink-0" />
+                  <span className="text-sm font-medium whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-150">
+                    {label}
+                  </span>
+                </span>
+              </Link>
+            );
+          })}
+
+          {/* Bottom: settings + avatar */}
+          <div className="mt-auto flex flex-col gap-0.5">
+            <Link href="/settings">
               <span
-                title={label}
                 className={cn(
-                  "flex items-center justify-center w-10 h-10 rounded-xl transition-all cursor-pointer",
-                  isActive
+                  "flex items-center gap-3 mx-1.5 px-2.5 h-10 rounded-xl transition-all cursor-pointer",
+                  location === "/settings"
                     ? "bg-primary text-primary-foreground shadow-md"
-                    : "text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-foreground"
+                    : "text-sidebar-foreground/50 hover:bg-sidebar-accent hover:text-sidebar-foreground"
                 )}
               >
-                <Icon className="w-5 h-5" />
+                <Settings className="w-5 h-5 shrink-0" />
+                <span className="text-sm font-medium whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-150">
+                  Configuración
+                </span>
               </span>
             </Link>
-          );
-        })}
-
-        <div className="mt-auto flex flex-col items-center gap-1">
-          <Link href="/settings">
-            <span
-              title="Configuración"
-              className={cn(
-                "w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer",
-                location === "/settings"
-                  ? "bg-primary text-primary-foreground shadow-md"
-                  : "text-sidebar-foreground/50 hover:bg-sidebar-accent hover:text-sidebar-foreground"
-              )}
-            >
-              <Settings className="w-4.5 h-4.5" />
-            </span>
-          </Link>
-          <div
-            title={settings.name}
-            className="w-9 h-9 bg-primary/10 rounded-xl flex items-center justify-center text-primary font-bold text-xs cursor-pointer hover:bg-primary/20 transition-all overflow-hidden"
-          >
-            {settings.logoUrl ? (
-              <img src={settings.logoUrl} alt="Logo" className="w-full h-full object-contain p-0.5"
-                onError={e => { (e.target as HTMLImageElement).style.display = "none"; }} />
-            ) : initials}
+            <div className="flex items-center gap-3 mx-1.5 px-2.5 h-10">
+              <div className="w-9 h-9 shrink-0 bg-primary/10 rounded-xl flex items-center justify-center text-primary font-bold text-xs overflow-hidden">
+                {settings.logoUrl ? (
+                  <img src={settings.logoUrl} alt="Logo" className="w-full h-full object-contain p-0.5"
+                    onError={e => { (e.target as HTMLImageElement).style.display = "none"; }} />
+                ) : initials}
+              </div>
+              <span className="text-xs font-semibold text-sidebar-foreground whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-150 truncate">
+                {settings.name}
+              </span>
+            </div>
           </div>
-        </div>
-      </aside>
+        </aside>
+      </div>
 
       {/* ── Right side: header + tabs + content ──────────────────────── */}
       <div className="flex-1 flex flex-col min-w-0">
