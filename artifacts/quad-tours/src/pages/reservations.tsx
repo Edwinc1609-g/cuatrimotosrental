@@ -8,7 +8,7 @@ import {
   useListAlliances
 } from "@workspace/api-client-react";
 import type { Reservation } from "@workspace/api-client-react";
-import { Plus, Search, Ticket, Calendar as CalIcon, Clock, ChevronRight, Wallet, Map as MapIcon, Trash2, Compass, UserPlus, Users, X, ShieldCheck, Pencil, PlusCircle, Layers, CreditCard, ChevronDown, ChevronUp, Banknote } from "lucide-react";
+import { Plus, Search, Ticket, Calendar as CalIcon, Clock, ChevronRight, Wallet, Map as MapIcon, Trash2, Compass, UserPlus, Users, X, ShieldCheck, Pencil, PlusCircle, Layers, CreditCard, ChevronDown, ChevronUp, Banknote, Package, Check } from "lucide-react";
 import { PaymentModal } from "@/components/ui/payment-modal";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { authFetch } from "@/lib/auth-fetch";
@@ -249,12 +249,38 @@ function ResDetailPanel({ res, onClose, onEdit, onDelete }: { res: Reservation, 
   const [payingCommission, setPayingCommission] = useState(false);
   const [anticipos, setAnticipos] = useState<any[]>([]);
   const [registeringAnticipo, setRegisteringAnticipo] = useState<number | null>(null);
+  const [showAddPaquete, setShowAddPaquete] = useState(false);
+  const [selPaqueteId, setSelPaqueteId] = useState("");
+  const [selPersons, setSelPersons] = useState("1");
 
   useEffect(() => {
     authFetch(`/api/reservations/${res.id}/anticipos`)
       .then(data => setAnticipos(Array.isArray(data) ? data : []))
       .catch(() => {});
   }, [res.id]);
+
+  const { data: catalogPaquetes } = useQuery<any[]>({
+    queryKey: ["paquetes"],
+    queryFn: () => authFetch("/api/paquetes"),
+  });
+  const { data: resPaquetes, refetch: refetchPaquetes } = useQuery<any[]>({
+    queryKey: ["res-paquetes", res.id],
+    queryFn: () => authFetch(`/api/reservations/${res.id}/paquetes`),
+  });
+
+  const addPaqueteMut = useMutation({
+    mutationFn: () => authFetch(`/api/reservations/${res.id}/paquetes`, {
+      method: "POST",
+      body: JSON.stringify({ paqueteId: parseInt(selPaqueteId), numPersons: parseInt(selPersons) || 1 }),
+    }),
+    onSuccess: () => { refetchPaquetes(); setShowAddPaquete(false); setSelPaqueteId(""); setSelPersons("1"); toast({ title: "Paquete agregado a la reserva" }); },
+    onError: () => toast({ title: "Error al agregar paquete", variant: "destructive" }),
+  });
+
+  const removePaqueteMut = useMutation({
+    mutationFn: (rpId: number) => authFetch(`/api/reservations/${res.id}/paquetes/${rpId}`, { method: "DELETE" }),
+    onSuccess: () => { refetchPaquetes(); toast({ title: "Paquete eliminado" }); },
+  });
 
   const addPassengerMut = useMutation({
     mutationFn: (data: any) => authFetch(`/api/reservations/${res.id}/passengers`, {
@@ -599,6 +625,108 @@ function ResDetailPanel({ res, onClose, onEdit, onDelete }: { res: Reservation, 
               <button onClick={() => setShowAddPassenger(true)}
                 className="mt-3 w-full py-2 border-2 border-dashed border-border rounded-xl text-sm text-muted-foreground hover:border-primary hover:text-primary transition-colors flex items-center justify-center gap-2">
                 <UserPlus className="w-4 h-4" /> Agregar pasajero
+              </button>
+            )}
+          </section>
+
+          {/* Paquetes section */}
+          <section>
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-sm uppercase tracking-wider text-muted-foreground font-bold flex items-center gap-2">
+                <Package className="w-4 h-4 text-primary" /> Paquetes
+              </h3>
+              {!showAddPaquete && (catalogPaquetes?.filter(p => p.active)?.length ?? 0) > 0 && (
+                <button onClick={() => setShowAddPaquete(true)}
+                  className="flex items-center gap-1 text-xs font-semibold text-primary hover:underline">
+                  <Plus className="w-3.5 h-3.5" /> Agregar
+                </button>
+              )}
+            </div>
+
+            {/* Existing paquetes */}
+            {(resPaquetes?.length ?? 0) > 0 && (
+              <div className="space-y-2 mb-3">
+                {resPaquetes!.map(rp => {
+                  const totalMio = rp.commissionAmount;
+                  const totalProveedor = rp.providerAmount;
+                  return (
+                    <div key={rp.id} className="bg-muted/30 rounded-xl p-3 flex items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <p className="font-semibold text-sm">{rp.paquete?.name}</p>
+                        <p className="text-xs text-muted-foreground">{rp.numPersons} persona{rp.numPersons !== 1 ? "s" : ""} × {formatCurrency(rp.pricePerPerson)}</p>
+                        <div className="flex items-center gap-3 mt-1">
+                          <span className="text-xs text-emerald-600 font-semibold">Tu ganancia: {formatCurrency(totalMio)}</span>
+                          <span className={`text-xs font-semibold ${rp.paidToProvider ? "text-muted-foreground" : "text-amber-600"}`}>
+                            {rp.paidToProvider ? "✓ Pagado al proveedor" : `Debes: ${formatCurrency(totalProveedor)}`}
+                          </span>
+                        </div>
+                      </div>
+                      <button onClick={() => { if (confirm("¿Eliminar este paquete de la reserva?")) removePaqueteMut.mutate(rp.id); }}
+                        className="p-1.5 rounded-lg text-muted-foreground hover:bg-red-50 hover:text-red-500 transition-colors shrink-0">
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  );
+                })}
+                {/* Total of commissions */}
+                {resPaquetes!.length > 0 && (
+                  <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 flex justify-between items-center">
+                    <span className="text-xs font-semibold text-emerald-700">Total comisiones por paquetes</span>
+                    <span className="font-bold text-emerald-700">{formatCurrency(resPaquetes!.reduce((s, r) => s + (r.commissionAmount || 0), 0))}</span>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Add paquete form */}
+            {showAddPaquete && (
+              <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 space-y-3">
+                <p className="text-xs font-semibold text-blue-800 flex items-center gap-2"><Package className="w-3.5 h-3.5" />Agregar paquete</p>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="col-span-2">
+                    <select value={selPaqueteId} onChange={e => setSelPaqueteId(e.target.value)}
+                      className="w-full px-3 py-2 bg-background border border-border rounded-lg text-sm outline-none">
+                      <option value="">Seleccionar paquete...</option>
+                      {catalogPaquetes?.filter(p => p.active).map(p => (
+                        <option key={p.id} value={p.id}>{p.name} — {formatCurrency(p.pricePerPerson)}/px ({p.commissionPercent}% comisión)</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-xs text-muted-foreground">Personas</label>
+                    <input type="number" min={1} value={selPersons} onChange={e => setSelPersons(e.target.value)}
+                      className="w-full mt-0.5 px-3 py-2 bg-background border border-border rounded-lg text-sm outline-none" />
+                  </div>
+                  {selPaqueteId && selPersons && (() => {
+                    const pkt = catalogPaquetes?.find(p => p.id === parseInt(selPaqueteId));
+                    if (!pkt) return null;
+                    const total = pkt.pricePerPerson * (parseInt(selPersons) || 1);
+                    const mine = total * pkt.commissionPercent / 100;
+                    const provider = total - mine;
+                    return (
+                      <div className="bg-white border border-border rounded-lg p-2 text-xs space-y-1">
+                        <div className="flex justify-between"><span className="text-muted-foreground">Total cliente</span><span className="font-bold">{formatCurrency(total)}</span></div>
+                        <div className="flex justify-between"><span className="text-emerald-600">Tu ganancia</span><span className="font-bold text-emerald-600">{formatCurrency(mine)}</span></div>
+                        <div className="flex justify-between"><span className="text-amber-600">Al proveedor</span><span className="font-semibold text-amber-600">{formatCurrency(provider)}</span></div>
+                      </div>
+                    );
+                  })()}
+                </div>
+                <div className="flex gap-2">
+                  <button onClick={() => { setShowAddPaquete(false); setSelPaqueteId(""); setSelPersons("1"); }}
+                    className="flex-1 py-1.5 border border-border rounded-lg text-sm text-muted-foreground hover:bg-muted">Cancelar</button>
+                  <button onClick={() => addPaqueteMut.mutate()} disabled={!selPaqueteId || addPaqueteMut.isPending}
+                    className="flex-1 py-1.5 bg-primary text-primary-foreground rounded-lg text-sm font-semibold disabled:opacity-50 flex items-center justify-center gap-1">
+                    {addPaqueteMut.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />} Agregar
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {!showAddPaquete && (resPaquetes?.length ?? 0) === 0 && (
+              <button onClick={() => setShowAddPaquete(true)}
+                className="w-full py-2 border-2 border-dashed border-border rounded-xl text-sm text-muted-foreground hover:border-primary hover:text-primary transition-colors flex items-center justify-center gap-2">
+                <Package className="w-4 h-4" /> Agregar paquete
               </button>
             )}
           </section>

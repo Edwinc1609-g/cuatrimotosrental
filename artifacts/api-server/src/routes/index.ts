@@ -20,6 +20,7 @@ import expensesRouter from "./expenses";
 import anticiposRouter from "./anticipos";
 import sociosRouter from "./socios";
 import incomeRouter from "./income";
+import paquetesRouter from "./paquetes";
 
 const router: IRouter = Router();
 
@@ -44,5 +45,6 @@ router.use(expensesRouter);
 router.use(anticiposRouter);
 router.use(sociosRouter);
 router.use(incomeRouter);
+router.use(paquetesRouter);
 
 export default router;

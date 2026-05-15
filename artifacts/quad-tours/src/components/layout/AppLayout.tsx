@@ -33,6 +33,7 @@ import {
   Receipt,
   Banknote,
   TrendingUp,
+  Package,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
@@ -58,6 +59,7 @@ const sidebarIcons = [
   { href: "/maintenance", icon: Wrench, label: "Mantenimiento" },
   { href: "/anticipos", icon: Banknote, label: "Anticipos" },
   { href: "/income", icon: TrendingUp, label: "Ingresos" },
+  { href: "/paquetes", icon: Package, label: "Paquetes" },
   { href: "/expenses", icon: Receipt, label: "Gastos" },
   { href: "/reports", icon: BarChart3, label: "Reportes" },
   { href: "/payment-methods", icon: CreditCard, label: "Medios de Pago" },

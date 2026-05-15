@@ -15,3 +15,4 @@ export * from "./expenseCategories";
 export * from "./anticipos";
 export * from "./socios";
 export * from "./liquidaciones";
+export * from "./paquetes";

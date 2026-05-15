@@ -23,6 +23,7 @@ import ClientsPage from "@/pages/clients";
 import ExpensesPage from "@/pages/expenses";
 import AnticipOsPage from "@/pages/anticipos";
 import IncomePage from "@/pages/income";
+import PaquetesPage from "@/pages/paquetes";
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient({
@@ -80,6 +81,7 @@ function AppRouter() {
                 <Route path="/expenses" component={ExpensesPage} />
                 <Route path="/anticipos" component={AnticipOsPage} />
                 <Route path="/income" component={IncomePage} />
+                <Route path="/paquetes" component={PaquetesPage} />
                 <Route component={NotFound} />
               </Switch>
             </AppLayout>
