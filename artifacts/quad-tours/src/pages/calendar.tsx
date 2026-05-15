@@ -10,7 +10,7 @@ import {
   CalendarDays, RefreshCw, Plus, Search, Map as MapIcon,
   ArrowLeft, Receipt, StickyNote, Info, Bike as BikeIcon, Clock, Users, Calendar as CalIcon, XCircle,
   ShieldCheck, UserPlus, X, CheckCircle2, Building2, Layers, ChevronDown,
-  Pencil, Save, Phone, FileText, AlertCircle
+  Pencil, Save, Phone, FileText, AlertCircle, Package
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { authFetch } from "@/lib/auth-fetch";
@@ -1090,6 +1090,8 @@ function AnimatePresencePanel({ reservation: initRes, onClose, routes, motos, on
   const [loadingPayments, setLoadingPayments] = useState(false);
   const [passengers, setPassengers] = useState<any[]>([]);
   const [loadingPassengers, setLoadingPassengers] = useState(false);
+  const [packages, setPackages] = useState<any[]>([]);
+  const [loadingPackages, setLoadingPackages] = useState(false);
   const [pendingForms, setPendingForms] = useState<Record<number, any>>({});
   const [savingPassenger, setSavingPassenger] = useState<number | null>(null);
   const [selectedPassenger, setSelectedPassenger] = useState<any | null>(null);
@@ -1100,7 +1102,18 @@ function AnimatePresencePanel({ reservation: initRes, onClose, routes, motos, on
     setReservation(initRes);
     setActiveTab("info");
     setPassengers([]);
+    setPackages([]);
     setPendingForms({});
+  }, [initRes?.id]);
+
+  // Fetch packages on mount and when reservation changes
+  useEffect(() => {
+    if (!initRes?.id) return;
+    setLoadingPackages(true);
+    authFetch(`/api/reservations/${initRes.id}/paquetes`)
+      .then((data: any) => setPackages(Array.isArray(data) ? data : []))
+      .catch(() => setPackages([]))
+      .finally(() => setLoadingPackages(false));
   }, [initRes?.id]);
 
   // Fetch payment history when Payments tab is active
@@ -1153,6 +1166,8 @@ function AnimatePresencePanel({ reservation: initRes, onClose, routes, motos, on
   const totalPrice = reservation.totalPrice || 0;
   const paidAmount = reservation.paidAmount || 0;
   const pending = totalPrice - paidAmount;
+  const packageTotal = packages.reduce((s, p) => s + Number(p.totalPrice || 0), 0);
+  const grandTotal = totalPrice + packageTotal;
   const payLabel = paymentStatusLabel(totalPrice, paidAmount, reservation.status);
 
   const handleCancel = async () => {
@@ -1363,6 +1378,69 @@ function AnimatePresencePanel({ reservation: initRes, onClose, routes, motos, on
                     </div>
                   </section>
                 )}
+
+                {/* Packages */}
+                {(packages.length > 0 || loadingPackages) && (
+                  <section>
+                    <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-widest mb-3 flex items-center gap-2">
+                      <Package className="w-3.5 h-3.5 text-violet-500" /> Paquetes incluidos
+                    </h3>
+                    {loadingPackages ? (
+                      <div className="text-sm text-muted-foreground py-2">Cargando...</div>
+                    ) : (
+                      <div className="bg-card border border-border rounded-xl divide-y divide-border">
+                        {packages.map(pkg => (
+                          <div key={pkg.id} className="px-4 py-3 flex items-center justify-between gap-3">
+                            <div className="min-w-0">
+                              <div className="font-semibold text-sm">{pkg.paquete?.name || "Paquete"}</div>
+                              <div className="text-xs text-muted-foreground">
+                                {pkg.numPersons} persona{pkg.numPersons !== 1 ? "s" : ""} × {formatCurrency(Number(pkg.pricePerPerson))}
+                              </div>
+                              {pkg.paquete?.providerName && (
+                                <div className="text-xs text-muted-foreground">Proveedor: {pkg.paquete.providerName}</div>
+                              )}
+                            </div>
+                            <div className="text-right shrink-0">
+                              <div className="font-bold text-sm">{formatCurrency(Number(pkg.totalPrice))}</div>
+                              <div className="text-xs text-violet-600">Tu comisión: {formatCurrency(Number(pkg.commissionAmount))}</div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                )}
+
+                {/* Resumen de cobro al cliente */}
+                <section>
+                  <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-widest mb-3">Resumen de cobro</h3>
+                  <div className="bg-card border border-border rounded-xl p-4 space-y-2 text-sm">
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Tour</span>
+                      <span className="font-semibold">{formatCurrency(totalPrice)}</span>
+                    </div>
+                    {packageTotal > 0 && (
+                      <div className="flex justify-between">
+                        <span className="text-muted-foreground">Paquetes</span>
+                        <span className="font-semibold">{formatCurrency(packageTotal)}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between border-t border-border pt-2">
+                      <span className="font-bold">Total al cliente</span>
+                      <span className="font-bold text-primary text-base">{formatCurrency(grandTotal)}</span>
+                    </div>
+                    <div className="flex justify-between text-xs">
+                      <span className="text-muted-foreground">Ya abonado (tour)</span>
+                      <span className="text-emerald-600 font-medium">{formatCurrency(paidAmount)}</span>
+                    </div>
+                    {pending > 0 && (
+                      <div className="flex justify-between text-xs font-semibold">
+                        <span className="text-muted-foreground">Saldo pendiente tour</span>
+                        <span className="text-amber-600">{formatCurrency(pending)}</span>
+                      </div>
+                    )}
+                  </div>
+                </section>
               </div>
             )}
 
@@ -1649,6 +1727,7 @@ function AnimatePresencePanel({ reservation: initRes, onClose, routes, motos, on
             reservationCode={reservation.reservationCode}
             totalPrice={totalPrice}
             paidAmount={paidAmount}
+            packages={packages}
             onClose={() => setShowPayModal(false)}
             onSuccess={(updated) => {
               setReservation(updated);
