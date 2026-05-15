@@ -1,6 +1,6 @@
 import { Router } from "express";
-import { db, cashTransactionsTable, cashSessionsTable, reservationsTable, paymentMethodsTable, sociosTable } from "@workspace/db";
-import { eq, and, desc, gte, lte, sql } from "drizzle-orm";
+import { db, cashTransactionsTable, cashSessionsTable, reservationsTable, paymentMethodsTable, sociosTable, liquidacionesTable } from "@workspace/db";
+import { eq, and, desc, gte, lte, sql, asc } from "drizzle-orm";
 import { requireAuth } from "../middleware/auth";
 
 const router = Router();
@@ -156,6 +156,45 @@ router.get("/reports/liquidation", requireAuth, async (req, res) => {
       net,
       socios: socioSplit,
     });
+  } catch (err) { req.log.error(err); res.status(500).json({ error: "Internal server error" }); }
+});
+
+// POST /reports/liquidation/close — save a closed liquidation period
+router.post("/reports/liquidation/close", requireAuth, async (req, res) => {
+  try {
+    const cid = req.auth!.companyId;
+    const { from, to, totalIncome, totalCommissions, totalExpenses, net, socios, closedBy } = req.body;
+    if (!from || !to) return res.status(400).json({ error: "from and to required" });
+
+    const [row] = await db.insert(liquidacionesTable).values({
+      companyId: cid,
+      fromDate: from,
+      toDate: to,
+      totalIncome: totalIncome || 0,
+      totalCommissions: totalCommissions || 0,
+      totalExpenses: totalExpenses || 0,
+      net: net || 0,
+      sociosSnapshot: JSON.stringify(socios || []),
+      closedBy: closedBy || null,
+    }).returning();
+
+    res.status(201).json({ ...row, sociosSnapshot: JSON.parse(row.sociosSnapshot) });
+  } catch (err) { req.log.error(err); res.status(500).json({ error: "Internal server error" }); }
+});
+
+// GET /reports/liquidation/history — list all closed liquidations
+router.get("/reports/liquidation/history", requireAuth, async (req, res) => {
+  try {
+    const cid = req.auth!.companyId;
+    const rows = await db.select().from(liquidacionesTable)
+      .where(eq(liquidacionesTable.companyId, cid))
+      .orderBy(desc(liquidacionesTable.closedAt));
+
+    res.json(rows.map(r => ({
+      ...r,
+      closedAt: r.closedAt?.toISOString?.() || r.closedAt,
+      sociosSnapshot: (() => { try { return JSON.parse(r.sociosSnapshot); } catch { return []; } })(),
+    })));
   } catch (err) { req.log.error(err); res.status(500).json({ error: "Internal server error" }); }
 });
 

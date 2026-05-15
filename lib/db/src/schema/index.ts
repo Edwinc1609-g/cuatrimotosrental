@@ -14,3 +14,4 @@ export * from "./clients";
 export * from "./expenseCategories";
 export * from "./anticipos";
 export * from "./socios";
+export * from "./liquidaciones";

@@ -6,7 +6,7 @@ import { formatCurrency } from "@/lib/utils";
 import { authFetch } from "@/lib/auth-fetch";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from "recharts";
-import { ChevronDown, ChevronRight, ShieldCheck, Clock, Building2, TrendingUp, Wallet, AlertCircle, Users, Plus, Pencil, Trash2, Check, X, Loader2 } from "lucide-react";
+import { ChevronDown, ChevronRight, ShieldCheck, Clock, Building2, TrendingUp, Wallet, AlertCircle, Users, Plus, Pencil, Trash2, Check, X, Loader2, History } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "@/hooks/use-toast";
 
@@ -277,6 +277,12 @@ interface LiquidationResult {
   expenseDetails: { id: number; description: string; amount: number; createdAt: string }[];
   socios: { id: number; name: string; percentage: number; amount: number }[];
 }
+interface LiquidacionHistorial {
+  id: number; fromDate: string; toDate: string;
+  totalIncome: number; totalCommissions: number; totalExpenses: number; net: number;
+  sociosSnapshot: { name: string; percentage: number; amount: number }[];
+  closedAt: string; closedBy: string | null;
+}
 
 function LiquidarTab() {
   const qc = useQueryClient();
@@ -289,10 +295,16 @@ function LiquidarTab() {
   const [editId, setEditId] = useState<number | null>(null);
   const [editName, setEditName] = useState("");
   const [editPct, setEditPct] = useState("");
+  const [expandedHistory, setExpandedHistory] = useState<number | null>(null);
 
   const sociosQ = useQuery<Socio[]>({
     queryKey: ["socios"],
     queryFn: () => authFetch("/api/socios"),
+  });
+
+  const historyQ = useQuery<LiquidacionHistorial[]>({
+    queryKey: ["liquidation-history"],
+    queryFn: () => authFetch("/api/reports/liquidation/history"),
   });
 
   const [runLiquid, setRunLiquid] = useState(false);
@@ -318,9 +330,28 @@ function LiquidarTab() {
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["socios"] }); toast({ title: "Socio eliminado" }); },
   });
 
+  const closeLiquidacion = useMutation({
+    mutationFn: (data: LiquidationResult) => authFetch("/api/reports/liquidation/close", {
+      method: "POST",
+      body: JSON.stringify({ from: data.from, to: data.to, totalIncome: data.totalIncome, totalCommissions: data.totalCommissions, totalExpenses: data.totalExpenses, net: data.net, socios: data.socios }),
+    }),
+    onSuccess: (saved: LiquidacionHistorial) => {
+      qc.invalidateQueries({ queryKey: ["liquidation-history"] });
+      setRunLiquid(false);
+      // Set next "from" to day after closed "to"
+      const nextDay = new Date(saved.toDate);
+      nextDay.setDate(nextDay.getDate() + 1);
+      setFrom(format(nextDay, "yyyy-MM-dd"));
+      setTo(today);
+      toast({ title: "Liquidación cerrada", description: `Período ${saved.fromDate} → ${saved.toDate} guardado.` });
+    },
+    onError: () => toast({ title: "Error al cerrar liquidación", variant: "destructive" }),
+  });
+
   const socios = sociosQ.data || [];
   const totalPct = socios.reduce((s, x) => s + x.percentage, 0);
   const liq = liquidQ.data;
+  const history = historyQ.data || [];
 
   return (
     <div className="space-y-6">
@@ -519,6 +550,87 @@ function LiquidarTab() {
               )}
             </div>
           )}
+
+          {/* Close button */}
+          <div className="flex justify-end">
+            <button
+              onClick={() => {
+                if (!confirm(`¿Cerrar la liquidación del período ${liq.from} → ${liq.to}?\n\nEsto guardará el registro en el historial y el próximo período comenzará desde el día siguiente.`)) return;
+                closeLiquidacion.mutate(liq);
+              }}
+              disabled={closeLiquidacion.isPending}
+              className="flex items-center gap-2 px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl font-semibold text-sm shadow-lg hover:shadow-xl transition-all disabled:opacity-60"
+            >
+              {closeLiquidacion.isPending
+                ? <Loader2 className="w-4 h-4 animate-spin" />
+                : <Check className="w-4 h-4" />}
+              Cerrar Liquidación
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* History section */}
+      {history.length > 0 && (
+        <div className="bg-card border border-border rounded-2xl overflow-hidden shadow-sm">
+          <div className="px-5 py-4 border-b border-border bg-muted/30 flex items-center gap-2">
+            <History className="w-4 h-4 text-muted-foreground" />
+            <h2 className="font-semibold">Historial de Liquidaciones</h2>
+            <span className="ml-auto text-xs text-muted-foreground">{history.length} período{history.length !== 1 ? "s" : ""}</span>
+          </div>
+          <div className="divide-y divide-border">
+            {history.map((h) => (
+              <div key={h.id} className="px-5 py-4">
+                <button
+                  className="w-full flex items-center gap-3 text-left group"
+                  onClick={() => setExpandedHistory(expandedHistory === h.id ? null : h.id)}
+                >
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-sm font-semibold text-foreground">
+                        {h.fromDate} → {h.toDate}
+                      </span>
+                      <span className="text-xs bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-full px-2 py-0.5 font-medium">
+                        {formatCurrency(h.net)} neto
+                      </span>
+                    </div>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      Cerrada el {format(new Date(h.closedAt), "d MMM yyyy HH:mm", { locale: es })}
+                      {h.closedBy ? ` por ${h.closedBy}` : ""}
+                    </p>
+                  </div>
+                  <div className="text-right shrink-0 hidden sm:block">
+                    <p className="text-xs text-muted-foreground">Ingresos: <span className="font-semibold text-emerald-600">{formatCurrency(h.totalIncome)}</span></p>
+                    <p className="text-xs text-muted-foreground">Gastos: <span className="font-semibold text-red-600">{formatCurrency(h.totalExpenses + h.totalCommissions)}</span></p>
+                  </div>
+                  <ChevronRight className={cn("w-4 h-4 text-muted-foreground transition-transform shrink-0", expandedHistory === h.id && "rotate-90")} />
+                </button>
+
+                {expandedHistory === h.id && h.sociosSnapshot.length > 0 && (
+                  <div className="mt-3 bg-muted/30 rounded-xl overflow-hidden">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="border-b border-border">
+                          <th className="text-left px-4 py-2 font-semibold text-muted-foreground text-xs">Socio</th>
+                          <th className="text-center px-4 py-2 font-semibold text-muted-foreground text-xs">%</th>
+                          <th className="text-right px-4 py-2 font-semibold text-muted-foreground text-xs">Monto</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {h.sociosSnapshot.map((s, i) => (
+                          <tr key={i} className="border-b border-border last:border-0">
+                            <td className="px-4 py-2.5 font-medium">{s.name}</td>
+                            <td className="px-4 py-2.5 text-center text-muted-foreground">{s.percentage}%</td>
+                            <td className="px-4 py-2.5 text-right font-bold text-primary">{formatCurrency(s.amount)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
         </div>
       )}
     </div>
