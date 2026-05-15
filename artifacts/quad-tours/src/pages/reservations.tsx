@@ -8,7 +8,7 @@ import {
   useListAlliances
 } from "@workspace/api-client-react";
 import type { Reservation } from "@workspace/api-client-react";
-import { Plus, Search, Ticket, Calendar as CalIcon, Clock, ChevronRight, Wallet, Map as MapIcon, Trash2, Compass, UserPlus, Users, X, ShieldCheck, Pencil, PlusCircle, Layers, CreditCard, ChevronDown, ChevronUp, Banknote, Package, Check } from "lucide-react";
+import { Plus, Search, Ticket, Calendar as CalIcon, Clock, ChevronRight, Wallet, Map as MapIcon, Trash2, Compass, UserPlus, Users, X, ShieldCheck, Pencil, PlusCircle, Layers, CreditCard, ChevronDown, ChevronUp, Banknote, Package, Check, Loader2 } from "lucide-react";
 import { PaymentModal } from "@/components/ui/payment-modal";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { authFetch } from "@/lib/auth-fetch";
