@@ -315,7 +315,7 @@ function ResDetailPanel({ res, onClose, onEdit, onDelete }: { res: Reservation, 
     }
   });
 
-  const changeStatus = (status: "pending" | "confirmed" | "completed" | "cancelled") => {
+  const changeStatus = (status: "confirmed" | "completed" | "cancelled") => {
     updateMut.mutate({ id: res.id, data: { status } });
   };
 
@@ -733,11 +733,8 @@ function ResDetailPanel({ res, onClose, onEdit, onDelete }: { res: Reservation, 
         </div>
 
         <div className="p-4 border-t border-border bg-muted/20 flex flex-col gap-2">
-          {res.status === 'pending' && (
-            <button onClick={() => changeStatus('confirmed')} className="w-full py-3 bg-primary text-primary-foreground rounded-xl font-bold hover:bg-primary/90">Confirmar Reserva</button>
-          )}
           {res.status === 'confirmed' && (
-            <button onClick={() => changeStatus('completed')} className="w-full py-3 bg-emerald-600 text-white rounded-xl font-bold hover:bg-emerald-700">Marcar como Completado</button>
+            <button onClick={() => changeStatus('completed')} className="w-full py-3 bg-emerald-600 text-white rounded-xl font-bold hover:bg-emerald-700">Marcar como Finalizada</button>
           )}
           <div className="flex gap-2">
             {res.status !== 'cancelled' && (
@@ -1279,7 +1276,7 @@ function ResEditPanel({ res, onClose, onSaved }: { res: Reservation; onClose: ()
       startTime: res.startTime || "09:00",
       numPassengers: res.numPassengers || 1,
       totalPrice: res.totalPrice || 0,
-      status: res.status || "pending",
+      status: res.status || "confirmed",
       guideId: String((res as any).guide?.id || (res as any).guideId || ""),
       allianceId: String(res.allianceId || ""),
       notes: res.notes || "",
@@ -1432,9 +1429,8 @@ function ResEditPanel({ res, onClose, onSaved }: { res: Reservation; onClose: ()
               <div className="space-y-1.5">
                 <label className="text-sm font-semibold">Estado</label>
                 <select {...register("status")} className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none">
-                  <option value="pending">Pendiente</option>
                   <option value="confirmed">Confirmada</option>
-                  <option value="completed">Completada</option>
+                  <option value="completed">Finalizada</option>
                   <option value="cancelled">Cancelada</option>
                 </select>
               </div>

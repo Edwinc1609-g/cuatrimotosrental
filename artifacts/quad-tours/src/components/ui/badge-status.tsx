@@ -57,10 +57,9 @@ export function BadgeStatus({ status, label, className, ...props }: BadgeStatusP
   const getLabel = (s: string) => {
     if (label) return label;
     const map: Record<string, string> = {
-      pending: "Pendiente",
-      confirmed: "Confirmado",
-      completed: "Completado",
-      cancelled: "Cancelado",
+      confirmed: "Confirmada",
+      completed: "Finalizada",
+      cancelled: "Cancelada",
       available: "Disponible",
       maintenance: "Mantenimiento",
       retired: "Retirado",

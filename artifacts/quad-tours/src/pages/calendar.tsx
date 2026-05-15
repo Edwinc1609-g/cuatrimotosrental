@@ -34,7 +34,7 @@ function getPaymentColor(res: any, colors: { colorNoPago: string; colorAnticipo:
 }
 
 const STATUS_LABELS: Record<string, string> = {
-  pending: "Pen", confirmed: "Con", completed: "Com", cancelled: "Can"
+  confirmed: "Con", completed: "Fin", cancelled: "Can"
 };
 
 function groupByStartTime(reservations: any[]): Map<string, any[]> {
@@ -527,7 +527,7 @@ function CancelledPanel({ reservations, routes, motos, onClose, onRestored }: {
       // Restore the reservation
       await authFetch(`/api/reservations/${r.id}`, {
         method: "PUT",
-        body: JSON.stringify({ status: "pending" }),
+        body: JSON.stringify({ status: "confirmed" }),
       });
       queryClient.invalidateQueries({ queryKey: ["/api/reservations"] });
       toast({ title: `Reserva ${r.reservationCode} restaurada` });
@@ -820,11 +820,10 @@ function GroupPanel({ group, motos, paymentColors, onClose, onSelectReservation 
 }
 
 const STATUS_LABEL: Record<string, string> = {
-  pending: "Pendiente", confirmed: "Confirmada", completed: "Completada", cancelled: "Cancelada"
+  confirmed: "Confirmada", completed: "Finalizada", cancelled: "Cancelada"
 };
 
 const STATUS_BADGE: Record<string, string> = {
-  pending:   "bg-amber-100 text-amber-700 border border-amber-200",
   confirmed: "bg-blue-100 text-blue-700 border border-blue-200",
   completed: "bg-emerald-100 text-emerald-700 border border-emerald-200",
   cancelled: "bg-red-100 text-red-600 border border-red-200",

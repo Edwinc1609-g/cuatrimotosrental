@@ -112,7 +112,7 @@ router.post("/reservations", requireAuth, async (req, res) => {
       tourRouteId, motoId, allianceId: allianceId || null,
       guideId: guideData?.id || null,
       date, startTime, endTime, numPassengers: numPassengers || 1,
-      totalPrice, paidAmount: paidAmount || 0, commissionAmount, status: "pending", notes,
+      totalPrice, paidAmount: paidAmount || 0, commissionAmount, status: "confirmed", notes,
     }).returning();
 
     const [moto] = motoId
