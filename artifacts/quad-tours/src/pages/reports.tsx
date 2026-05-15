@@ -4,10 +4,11 @@ import { es } from "date-fns/locale";
 import { useGetDailyReport, useGetWeeklyReport, useGetMonthlyReport } from "@workspace/api-client-react";
 import { formatCurrency } from "@/lib/utils";
 import { authFetch } from "@/lib/auth-fetch";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from "recharts";
-import { ChevronDown, ChevronRight, ShieldCheck, Clock, Building2, TrendingUp, Wallet, AlertCircle } from "lucide-react";
+import { ChevronDown, ChevronRight, ShieldCheck, Clock, Building2, TrendingUp, Wallet, AlertCircle, Users, Plus, Pencil, Trash2, Check, X, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { toast } from "@/hooks/use-toast";
 
 const MONTHS = ["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
 const COLORS = ["#10b981","#6366f1","#f59e0b","#ef4444","#8b5cf6","#ec4899","#14b8a6","#f97316"];
@@ -266,10 +267,268 @@ function CommissionsTab() {
   );
 }
 
+// ── Liquidar Tab ─────────────────────────────────────────────────────────────
+
+interface Socio { id: number; name: string; percentage: number; active: boolean; }
+interface LiquidationResult {
+  from: string; to: string;
+  totalIncome: number; totalCommissions: number; totalExpenses: number; net: number;
+  commissionDetails: { id: number; description: string; amount: number; createdAt: string }[];
+  expenseDetails: { id: number; description: string; amount: number; createdAt: string }[];
+  socios: { id: number; name: string; percentage: number; amount: number }[];
+}
+
+function LiquidarTab() {
+  const qc = useQueryClient();
+  const today = format(new Date(), "yyyy-MM-dd");
+  const firstOfMonth = format(new Date(new Date().getFullYear(), new Date().getMonth(), 1), "yyyy-MM-dd");
+  const [from, setFrom] = useState(firstOfMonth);
+  const [to, setTo] = useState(today);
+  const [addName, setAddName] = useState("");
+  const [addPct, setAddPct] = useState("");
+  const [editId, setEditId] = useState<number | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editPct, setEditPct] = useState("");
+
+  const sociosQ = useQuery<Socio[]>({
+    queryKey: ["socios"],
+    queryFn: () => authFetch("/api/socios"),
+  });
+
+  const [runLiquid, setRunLiquid] = useState(false);
+  const liquidQ = useQuery<LiquidationResult>({
+    queryKey: ["liquidation", from, to],
+    queryFn: () => authFetch(`/api/reports/liquidation?from=${from}&to=${to}`),
+    enabled: runLiquid,
+  });
+
+  const addSocio = useMutation({
+    mutationFn: () => authFetch("/api/socios", { method: "POST", body: JSON.stringify({ name: addName.trim(), percentage: parseFloat(addPct) || 0 }) }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["socios"] }); setAddName(""); setAddPct(""); toast({ title: "Socio agregado" }); },
+    onError: () => toast({ title: "Error al agregar socio", variant: "destructive" }),
+  });
+
+  const updateSocio = useMutation({
+    mutationFn: (id: number) => authFetch(`/api/socios/${id}`, { method: "PUT", body: JSON.stringify({ name: editName.trim(), percentage: parseFloat(editPct) || 0 }) }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["socios"] }); setEditId(null); toast({ title: "Socio actualizado" }); },
+  });
+
+  const deleteSocio = useMutation({
+    mutationFn: (id: number) => authFetch(`/api/socios/${id}`, { method: "DELETE" }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["socios"] }); toast({ title: "Socio eliminado" }); },
+  });
+
+  const socios = sociosQ.data || [];
+  const totalPct = socios.reduce((s, x) => s + x.percentage, 0);
+  const liq = liquidQ.data;
+
+  return (
+    <div className="space-y-6">
+      {/* Socios section */}
+      <div className="bg-card border border-border rounded-2xl p-5 shadow-sm">
+        <div className="flex items-center gap-2 mb-4">
+          <Users className="w-5 h-5 text-primary" />
+          <h2 className="font-semibold text-lg">Socios</h2>
+          {totalPct > 0 && (
+            <span className={cn("ml-auto text-sm font-semibold", totalPct === 100 ? "text-emerald-600" : "text-amber-600")}>
+              Total: {totalPct.toFixed(1)}%
+            </span>
+          )}
+        </div>
+
+        {/* Add socio */}
+        <div className="flex gap-2 mb-4">
+          <input placeholder="Nombre del socio" value={addName} onChange={e => setAddName(e.target.value)}
+            className="flex-1 px-3 py-2 text-sm border border-border rounded-xl outline-none focus:ring-2 focus:ring-primary/20 bg-background" />
+          <div className="relative">
+            <input type="number" placeholder="%" value={addPct} onChange={e => setAddPct(e.target.value)} min={0} max={100}
+              className="w-20 px-3 py-2 text-sm border border-border rounded-xl outline-none focus:ring-2 focus:ring-primary/20 bg-background" />
+          </div>
+          <button onClick={() => addSocio.mutate()} disabled={!addName.trim() || addSocio.isPending}
+            className="flex items-center gap-1.5 px-4 py-2 bg-primary text-primary-foreground rounded-xl text-sm font-semibold hover:opacity-90 disabled:opacity-50 transition-opacity">
+            {addSocio.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />} Agregar
+          </button>
+        </div>
+
+        {/* Socios list */}
+        {sociosQ.isLoading ? (
+          <div className="h-16 bg-muted/40 animate-pulse rounded-xl" />
+        ) : socios.length === 0 ? (
+          <p className="text-sm text-muted-foreground text-center py-4">Sin socios registrados</p>
+        ) : (
+          <div className="space-y-2">
+            {socios.map(s => (
+              <div key={s.id} className="flex items-center gap-3 bg-muted/30 rounded-xl px-3 py-2">
+                {editId === s.id ? (
+                  <>
+                    <input value={editName} onChange={e => setEditName(e.target.value)}
+                      className="flex-1 px-2 py-1 text-sm border border-primary/40 rounded-lg outline-none" />
+                    <input type="number" value={editPct} onChange={e => setEditPct(e.target.value)} min={0} max={100}
+                      className="w-16 px-2 py-1 text-sm border border-primary/40 rounded-lg outline-none" />
+                    <button onClick={() => updateSocio.mutate(s.id)}
+                      className="p-1.5 rounded-lg bg-emerald-50 text-emerald-600 hover:bg-emerald-100">
+                      <Check className="w-3.5 h-3.5" />
+                    </button>
+                    <button onClick={() => setEditId(null)} className="p-1.5 rounded-lg bg-muted text-muted-foreground hover:bg-muted/80">
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <div className="flex-1">
+                      <p className="text-sm font-semibold">{s.name}</p>
+                    </div>
+                    <div className="w-20 text-right">
+                      <span className="text-sm font-bold text-primary">{s.percentage}%</span>
+                    </div>
+                    <button onClick={() => { setEditId(s.id); setEditName(s.name); setEditPct(String(s.percentage)); }}
+                      className="p-1.5 rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground">
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                    <button onClick={() => deleteSocio.mutate(s.id)}
+                      className="p-1.5 rounded-lg text-muted-foreground hover:bg-red-50 hover:text-red-500">
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Date range + calculate */}
+      <div className="bg-card border border-border rounded-2xl p-5 shadow-sm">
+        <h2 className="font-semibold text-lg mb-4">Liquidación por período</h2>
+        <div className="flex flex-wrap items-center gap-3">
+          <div>
+            <label className="text-xs text-muted-foreground mb-1 block">Desde</label>
+            <input type="date" value={from} onChange={e => { setFrom(e.target.value); setRunLiquid(false); }}
+              className="px-3 py-2 text-sm border border-border rounded-xl outline-none bg-background" />
+          </div>
+          <div>
+            <label className="text-xs text-muted-foreground mb-1 block">Hasta</label>
+            <input type="date" value={to} onChange={e => { setTo(e.target.value); setRunLiquid(false); }}
+              className="px-3 py-2 text-sm border border-border rounded-xl outline-none bg-background" />
+          </div>
+          <div className="mt-5">
+            <button
+              onClick={() => { setRunLiquid(true); liquidQ.refetch(); }}
+              disabled={liquidQ.isFetching}
+              className="flex items-center gap-2 px-5 py-2 bg-primary text-primary-foreground rounded-xl text-sm font-semibold hover:opacity-90 disabled:opacity-60 transition-opacity">
+              {liquidQ.isFetching ? <Loader2 className="w-4 h-4 animate-spin" /> : <TrendingUp className="w-4 h-4" />}
+              Calcular
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Results */}
+      {liq && (
+        <div className="space-y-5">
+          {/* Summary cards */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4">
+              <p className="text-xs font-semibold text-emerald-700 mb-1">Ingresos</p>
+              <p className="text-2xl font-bold text-emerald-800">{formatCurrency(liq.totalIncome)}</p>
+            </div>
+            <div className="bg-indigo-50 border border-indigo-200 rounded-2xl p-4">
+              <p className="text-xs font-semibold text-indigo-700 mb-1">Comisiones</p>
+              <p className="text-2xl font-bold text-indigo-800">{formatCurrency(liq.totalCommissions)}</p>
+            </div>
+            <div className="bg-red-50 border border-red-200 rounded-2xl p-4">
+              <p className="text-xs font-semibold text-red-700 mb-1">Gastos</p>
+              <p className="text-2xl font-bold text-red-800">{formatCurrency(liq.totalExpenses)}</p>
+            </div>
+            <div className="bg-primary text-primary-foreground rounded-2xl p-4 shadow-lg">
+              <p className="text-xs font-semibold opacity-70 mb-1">Utilidad Neta</p>
+              <p className="text-2xl font-bold">{formatCurrency(liq.net)}</p>
+            </div>
+          </div>
+
+          {/* Formula */}
+          <div className="bg-muted/30 border border-border rounded-2xl p-4 text-sm text-muted-foreground text-center">
+            <span className="text-emerald-600 font-semibold">{formatCurrency(liq.totalIncome)}</span>
+            {" − "}
+            <span className="text-indigo-600 font-semibold">{formatCurrency(liq.totalCommissions)}</span>
+            {" − "}
+            <span className="text-red-600 font-semibold">{formatCurrency(liq.totalExpenses)}</span>
+            {" = "}
+            <span className="text-foreground font-bold text-base">{formatCurrency(liq.net)}</span>
+          </div>
+
+          {/* Partner split */}
+          {liq.socios.length > 0 && (
+            <div className="bg-card border border-border rounded-2xl overflow-hidden shadow-sm">
+              <div className="px-5 py-4 border-b border-border bg-muted/30">
+                <h3 className="font-semibold flex items-center gap-2"><Users className="w-4 h-4 text-primary" /> Distribución por Socio</h3>
+              </div>
+              <table className="w-full text-sm">
+                <thead className="text-muted-foreground">
+                  <tr>
+                    <th className="text-left px-5 py-3 font-semibold">Socio</th>
+                    <th className="text-center px-5 py-3 font-semibold">%</th>
+                    <th className="text-right px-5 py-3 font-semibold">Monto</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {liq.socios.map(s => (
+                    <tr key={s.id} className="border-t border-border hover:bg-muted/20 transition-colors">
+                      <td className="px-5 py-3.5 font-semibold">{s.name}</td>
+                      <td className="px-5 py-3.5 text-center text-muted-foreground">{s.percentage}%</td>
+                      <td className="px-5 py-3.5 text-right font-bold text-primary text-base">{formatCurrency(s.amount)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {/* Expense & commission details */}
+          {(liq.commissionDetails.length > 0 || liq.expenseDetails.length > 0) && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {liq.commissionDetails.length > 0 && (
+                <div className="bg-card border border-border rounded-2xl overflow-hidden shadow-sm">
+                  <div className="px-4 py-3 border-b border-border bg-muted/30">
+                    <p className="font-semibold text-sm text-indigo-700">Comisiones ({liq.commissionDetails.length})</p>
+                  </div>
+                  <div className="divide-y divide-border max-h-52 overflow-y-auto">
+                    {liq.commissionDetails.map(d => (
+                      <div key={d.id} className="flex items-center justify-between px-4 py-2.5">
+                        <p className="text-sm text-muted-foreground truncate max-w-[180px]">{d.description}</p>
+                        <span className="text-sm font-semibold text-indigo-600 shrink-0 ml-2">{formatCurrency(d.amount)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {liq.expenseDetails.length > 0 && (
+                <div className="bg-card border border-border rounded-2xl overflow-hidden shadow-sm">
+                  <div className="px-4 py-3 border-b border-border bg-muted/30">
+                    <p className="font-semibold text-sm text-red-700">Gastos Operativos ({liq.expenseDetails.length})</p>
+                  </div>
+                  <div className="divide-y divide-border max-h-52 overflow-y-auto">
+                    {liq.expenseDetails.map(d => (
+                      <div key={d.id} className="flex items-center justify-between px-4 py-2.5">
+                        <p className="text-sm text-muted-foreground truncate max-w-[180px]">{d.description}</p>
+                        <span className="text-sm font-semibold text-red-600 shrink-0 ml-2">{formatCurrency(d.amount)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ── Main Reports Page ────────────────────────────────────────────────────────
 
 export default function ReportsPage() {
-  const [tab, setTab] = useState<"daily" | "weekly" | "monthly" | "commissions">("monthly");
+  const [tab, setTab] = useState<"daily" | "weekly" | "monthly" | "commissions" | "liquidar">("monthly");
 
   const today = format(new Date(), "yyyy-MM-dd");
   const weekStart = format(startOfWeek(new Date(), { weekStartsOn: 1 }), "yyyy-MM-dd");
@@ -293,6 +552,7 @@ export default function ReportsPage() {
     { id: "weekly", label: "Semanal" },
     { id: "monthly", label: "Mensual" },
     { id: "commissions", label: "Comisiones" },
+    { id: "liquidar", label: "Liquidar" },
   ] as const;
 
   return (
@@ -323,8 +583,11 @@ export default function ReportsPage() {
       {/* Commissions tab */}
       {tab === "commissions" && <CommissionsTab />}
 
+      {/* Liquidar tab */}
+      {tab === "liquidar" && <LiquidarTab />}
+
       {/* Financial tabs */}
-      {tab !== "commissions" && (
+      {tab !== "commissions" && tab !== "liquidar" && (
         <>
           {isLoading ? (
             <div className="py-24 text-center text-muted-foreground">Generando reporte...</div>

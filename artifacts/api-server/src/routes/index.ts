@@ -18,6 +18,8 @@ import reportsRouter from "./reports";
 import expenseCategoriesRouter from "./expenseCategories";
 import expensesRouter from "./expenses";
 import anticiposRouter from "./anticipos";
+import sociosRouter from "./socios";
+import incomeRouter from "./income";
 
 const router: IRouter = Router();
 
@@ -40,5 +42,7 @@ router.use(reportsRouter);
 router.use(expenseCategoriesRouter);
 router.use(expensesRouter);
 router.use(anticiposRouter);
+router.use(sociosRouter);
+router.use(incomeRouter);
 
 export default router;
