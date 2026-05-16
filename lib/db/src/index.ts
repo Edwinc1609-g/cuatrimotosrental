@@ -1,16 +1,40 @@
-import { drizzle } from "drizzle-orm/node-postgres";
-import pg from "pg";
+import { drizzle } from "drizzle-orm/sqlite-proxy";
+import { DatabaseSync } from "node:sqlite";
 import * as schema from "./schema";
+import path from "path";
+import fs from "fs";
 
-const { Pool } = pg;
+const dbPath = process.env.DB_PATH || path.join(process.cwd(), "data", "quadtours.db");
 
-if (!process.env.DATABASE_URL) {
-  throw new Error(
-    "DATABASE_URL must be set. Did you forget to provision a database?",
-  );
+const dbDir = path.dirname(dbPath);
+if (!fs.existsSync(dbDir)) {
+  fs.mkdirSync(dbDir, { recursive: true });
 }
 
-export const pool = new Pool({ connectionString: process.env.DATABASE_URL });
-export const db = drizzle(pool, { schema });
+const sqlite = new DatabaseSync(dbPath);
+sqlite.exec("PRAGMA journal_mode = WAL;");
+sqlite.exec("PRAGMA foreign_keys = ON;");
+
+export const db = drizzle(
+  async (sql: string, params: any[], method: string) => {
+    const stmt = sqlite.prepare(sql);
+    try {
+      if (method === "run") {
+        stmt.run(...params);
+        return { rows: [] };
+      }
+      if (method === "get") {
+        const row = stmt.get(...params) as Record<string, unknown> | undefined;
+        return { rows: row ? Object.values(row) : [] };
+      }
+      const rows = stmt.all(...params) as Record<string, unknown>[];
+      return { rows: rows.map((r) => Object.values(r)) };
+    } catch (err) {
+      console.error("SQLite error:", err, "\nSQL:", sql, "\nParams:", params);
+      throw err;
+    }
+  },
+  { schema, logger: false },
+);
 
 export * from "./schema";

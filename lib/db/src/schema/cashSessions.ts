@@ -1,13 +1,13 @@
-import { pgTable, serial, text, integer, real, timestamp } from "drizzle-orm/pg-core";
+import { sqliteTable, text, integer, real } from "drizzle-orm/sqlite-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { companiesTable } from "./companies";
 
-export const cashSessionsTable = pgTable("cash_sessions", {
-  id: serial("id").primaryKey(),
+export const cashSessionsTable = sqliteTable("cash_sessions", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
   companyId: integer("company_id").references(() => companiesTable.id),
-  openedAt: timestamp("opened_at").notNull().defaultNow(),
-  closedAt: timestamp("closed_at"),
+  openedAt: integer("opened_at", { mode: "timestamp" }).notNull().$defaultFn(() => new Date()),
+  closedAt: integer("closed_at", { mode: "timestamp" }),
   openingBalance: real("opening_balance").notNull().default(0),
   closingBalance: real("closing_balance"),
   totalIncome: real("total_income").notNull().default(0),

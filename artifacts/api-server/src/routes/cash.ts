@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db, cashSessionsTable, cashTransactionsTable, alliancesTable } from "@workspace/db";
-import { eq, and, gte, lte, sql } from "drizzle-orm";
+import { eq, and, gte, lte, sql, inArray } from "drizzle-orm";
 import { requireAuth } from "../middleware/auth";
 
 const router = Router();
@@ -19,8 +19,8 @@ router.get("/cash-sessions", requireAuth, async (req, res) => {
     const { startDate, endDate } = req.query as Record<string, string>;
     let query = db.select().from(cashSessionsTable).$dynamic();
     const conds: any[] = [eq(cashSessionsTable.companyId, cid)];
-    if (startDate) conds.push(gte(sql`date(${cashSessionsTable.openedAt})`, startDate));
-    if (endDate) conds.push(lte(sql`date(${cashSessionsTable.openedAt})`, endDate));
+    if (startDate) conds.push(gte(sql`date(${cashSessionsTable.openedAt}, 'unixepoch')`, startDate));
+    if (endDate) conds.push(lte(sql`date(${cashSessionsTable.openedAt}, 'unixepoch')`, endDate));
     query = query.where(and(...conds));
     const rows = await query.orderBy(cashSessionsTable.openedAt);
     res.json(rows.map(fmtSession));
@@ -119,11 +119,11 @@ router.get("/cash-reports/daily", requireAuth, async (req, res) => {
     const cid = req.auth!.companyId;
     const { date } = req.query as Record<string, string>;
     const sessions = await db.select().from(cashSessionsTable)
-      .where(and(eq(cashSessionsTable.companyId, cid), eq(sql`date(${cashSessionsTable.openedAt})`, date)));
+      .where(and(eq(cashSessionsTable.companyId, cid), eq(sql`date(${cashSessionsTable.openedAt}, 'unixepoch')`, date)));
     const sessionIds = sessions.map(s => s.id);
     const allTxs = sessionIds.length > 0
       ? await db.select().from(cashTransactionsTable)
-          .where(sql`${cashTransactionsTable.cashSessionId} = ANY(ARRAY[${sql.join(sessionIds.map(id => sql`${id}`), sql`, `)}]::int[])`)
+          .where(inArray(cashTransactionsTable.cashSessionId, sessionIds))
       : [];
     res.json(buildReport("daily", date, date, sessions, allTxs));
   } catch (err) { req.log.error(err); res.status(500).json({ error: "Internal server error" }); }
@@ -137,13 +137,13 @@ router.get("/cash-reports/weekly", requireAuth, async (req, res) => {
     const sessions = await db.select().from(cashSessionsTable)
       .where(and(
         eq(cashSessionsTable.companyId, cid),
-        gte(sql`date(${cashSessionsTable.openedAt})`, startDate),
-        lte(sql`date(${cashSessionsTable.openedAt})`, endDate),
+        gte(sql`date(${cashSessionsTable.openedAt}, 'unixepoch')`, startDate),
+        lte(sql`date(${cashSessionsTable.openedAt}, 'unixepoch')`, endDate),
       ));
     const sessionIds = sessions.map(s => s.id);
     const allTxs = sessionIds.length > 0
       ? await db.select().from(cashTransactionsTable)
-          .where(sql`${cashTransactionsTable.cashSessionId} = ANY(ARRAY[${sql.join(sessionIds.map(id => sql`${id}`), sql`, `)}]::int[])`)
+          .where(inArray(cashTransactionsTable.cashSessionId, sessionIds))
       : [];
     res.json(buildReport("weekly", startDate, endDate, sessions, allTxs));
   } catch (err) { req.log.error(err); res.status(500).json({ error: "Internal server error" }); }
@@ -158,13 +158,13 @@ router.get("/cash-reports/monthly", requireAuth, async (req, res) => {
     const sessions = await db.select().from(cashSessionsTable)
       .where(and(
         eq(cashSessionsTable.companyId, cid),
-        gte(sql`date(${cashSessionsTable.openedAt})`, startDate),
-        lte(sql`date(${cashSessionsTable.openedAt})`, endDate),
+        gte(sql`date(${cashSessionsTable.openedAt}, 'unixepoch')`, startDate),
+        lte(sql`date(${cashSessionsTable.openedAt}, 'unixepoch')`, endDate),
       ));
     const sessionIds = sessions.map(s => s.id);
     const allTxs = sessionIds.length > 0
       ? await db.select().from(cashTransactionsTable)
-          .where(sql`${cashTransactionsTable.cashSessionId} = ANY(ARRAY[${sql.join(sessionIds.map(id => sql`${id}`), sql`, `)}]::int[])`)
+          .where(inArray(cashTransactionsTable.cashSessionId, sessionIds))
       : [];
     res.json(buildReport("monthly", startDate, endDate, sessions, allTxs));
   } catch (err) { req.log.error(err); res.status(500).json({ error: "Internal server error" }); }

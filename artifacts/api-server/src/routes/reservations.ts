@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { db, reservationsTable, tourRoutesTable, motosTable, alliancesTable, cashSessionsTable, cashTransactionsTable, paymentMethodsTable, anticiposTable } from "@workspace/db";
 import { usersTable } from "@workspace/db/schema";
-import { eq, and, gte, lte, sql, ne } from "drizzle-orm";
+import { eq, and, gte, lte, sql, ne, inArray } from "drizzle-orm";
 import { requireAuth } from "../middleware/auth";
 import { upsertClient } from "./clients";
 
@@ -296,7 +296,7 @@ router.get("/reservations/:id/payments", requireAuth, async (req, res) => {
     const pmIds = [...new Set(txs.map(t => t.paymentMethodId).filter(Boolean))];
     const pms = pmIds.length > 0
       ? await db.select().from(paymentMethodsTable)
-          .where(and(sql`${paymentMethodsTable.id} = ANY(ARRAY[${sql.join(pmIds.map(id => sql`${id}`), sql`, `)}]::int[])`, eq(paymentMethodsTable.companyId, cid)))
+          .where(and(inArray(paymentMethodsTable.id, pmIds), eq(paymentMethodsTable.companyId, cid)))
       : [];
     const pmMap = Object.fromEntries(pms.map(p => [p.id, p]));
 
@@ -369,7 +369,7 @@ router.get("/reservations/:id/anticipos", requireAuth, async (req, res) => {
     const pmIds = [...new Set(anticipos.map(a => a.paymentMethodId).filter(Boolean))];
     const pms = pmIds.length > 0
       ? await db.select().from(paymentMethodsTable)
-          .where(and(sql`${paymentMethodsTable.id} = ANY(ARRAY[${sql.join(pmIds.map(id => sql`${id}`), sql`, `)}]::int[])`, eq(paymentMethodsTable.companyId, cid)))
+          .where(and(inArray(paymentMethodsTable.id, pmIds), eq(paymentMethodsTable.companyId, cid)))
       : [];
     const pmMap = Object.fromEntries(pms.map(p => [p.id, p]));
 

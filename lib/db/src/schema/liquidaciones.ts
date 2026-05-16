@@ -1,16 +1,16 @@
-import { pgTable, serial, integer, text, real, timestamp, date } from "drizzle-orm/pg-core";
+import { sqliteTable, integer, text, real } from "drizzle-orm/sqlite-core";
 
-export const liquidacionesTable = pgTable("liquidaciones", {
-  id: serial("id").primaryKey(),
+export const liquidacionesTable = sqliteTable("liquidaciones", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
   companyId: integer("company_id").notNull(),
-  fromDate: date("from_date").notNull(),
-  toDate: date("to_date").notNull(),
+  fromDate: text("from_date").notNull(),
+  toDate: text("to_date").notNull(),
   totalIncome: real("total_income").notNull().default(0),
   totalCommissions: real("total_commissions").notNull().default(0),
   totalExpenses: real("total_expenses").notNull().default(0),
   net: real("net").notNull().default(0),
   sociosSnapshot: text("socios_snapshot").notNull().default("[]"),
-  closedAt: timestamp("closed_at").notNull().defaultNow(),
+  closedAt: integer("closed_at", { mode: "timestamp" }).notNull().$defaultFn(() => new Date()),
   closedBy: text("closed_by"),
 });
 

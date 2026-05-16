@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db, cashTransactionsTable, cashSessionsTable, reservationsTable, paymentMethodsTable, sociosTable, liquidacionesTable } from "@workspace/db";
-import { eq, and, desc, gte, lte, sql, asc } from "drizzle-orm";
+import { eq, and, desc, gte, lte, sql, asc, inArray } from "drizzle-orm";
 import { requireAuth } from "../middleware/auth";
 
 const router = Router();
@@ -18,7 +18,7 @@ router.get("/income", requireAuth, async (req, res) => {
 
     let txs = await db.select().from(cashTransactionsTable)
       .where(and(
-        sql`${cashTransactionsTable.cashSessionId} = ANY(ARRAY[${sql.join(sessionIds.map(id => sql`${id}`), sql`, `)}]::int[])`,
+        inArray(cashTransactionsTable.cashSessionId, sessionIds),
         eq(cashTransactionsTable.type, "income"),
         ...(from ? [gte(cashTransactionsTable.createdAt, new Date(from))] : []),
         ...(to ? [lte(cashTransactionsTable.createdAt, new Date(to + "T23:59:59"))] : []),
@@ -61,7 +61,7 @@ router.put("/income/:id", requireAuth, async (req, res) => {
 
     const [tx] = await db.select().from(cashTransactionsTable)
       .where(and(eq(cashTransactionsTable.id, id), eq(cashTransactionsTable.type, "income"),
-        sql`${cashTransactionsTable.cashSessionId} = ANY(ARRAY[${sql.join(sessionIds.map(i => sql`${i}`), sql`, `)}]::int[])`));
+        inArray(cashTransactionsTable.cashSessionId, sessionIds)));
     if (!tx) return res.status(404).json({ error: "Not found" });
 
     const updates: any = {};
@@ -93,11 +93,11 @@ router.delete("/income/:id", requireAuth, async (req, res) => {
 
     const [tx] = await db.select().from(cashTransactionsTable)
       .where(and(eq(cashTransactionsTable.id, id), eq(cashTransactionsTable.type, "income"),
-        sql`${cashTransactionsTable.cashSessionId} = ANY(ARRAY[${sql.join(sessionIds.map(i => sql`${i}`), sql`, `)}]::int[])`));
+        inArray(cashTransactionsTable.cashSessionId, sessionIds)));
     if (!tx) return res.status(404).json({ error: "Not found" });
 
     await db.update(cashSessionsTable)
-      .set({ totalIncome: sql`GREATEST(0, total_income - ${tx.amount || 0})` })
+      .set({ totalIncome: sql`MAX(0, total_income - ${tx.amount || 0})` })
       .where(eq(cashSessionsTable.id, tx.cashSessionId));
 
     await db.delete(cashTransactionsTable).where(eq(cashTransactionsTable.id, id));
@@ -123,7 +123,7 @@ router.get("/reports/liquidation", requireAuth, async (req, res) => {
 
     const txs = await db.select().from(cashTransactionsTable)
       .where(and(
-        sql`${cashTransactionsTable.cashSessionId} = ANY(ARRAY[${sql.join(sessionIds.map(id => sql`${id}`), sql`, `)}]::int[])`,
+        inArray(cashTransactionsTable.cashSessionId, sessionIds),
         gte(cashTransactionsTable.createdAt, fromDate),
         lte(cashTransactionsTable.createdAt, toDate),
       ));
