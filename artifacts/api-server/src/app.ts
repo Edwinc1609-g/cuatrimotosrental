@@ -8,7 +8,7 @@ const app: Express = express();
 const isProduction = process.env.NODE_ENV === "production";
 const allowedOrigins = (process.env.CORS_ORIGIN ?? "")
   .split(",")
-  .map((origin) => origin.trim())
+  .map((origin) => origin.trim().replace(/\/+$/, ""))
   .filter(Boolean);
 
 if (isProduction && allowedOrigins.length === 0) {
@@ -36,7 +36,8 @@ app.use(
 );
 app.use(cors({
   origin(origin, callback) {
-    if (!origin || !isProduction || allowedOrigins.includes(origin)) {
+    const normalizedOrigin = origin?.replace(/\/+$/, "");
+    if (!origin || !isProduction || (normalizedOrigin && allowedOrigins.includes(normalizedOrigin))) {
       callback(null, true);
       return;
     }
