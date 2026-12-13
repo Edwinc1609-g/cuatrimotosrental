@@ -31,7 +31,6 @@ import {
   Menu,
   X,
   Receipt,
-  Banknote,
   TrendingUp,
   Package,
 } from "lucide-react";
@@ -49,7 +48,14 @@ function formatCOP(amount: number) {
 }
 
 // ─── Left icon sidebar items ───────────────────────────────────────────────
-const sidebarIcons = [
+type SidebarItem = {
+  href: string;
+  icon: React.ComponentType<any>;
+  label: string;
+  children?: { href: string; label: string }[];
+};
+
+const sidebarIcons: SidebarItem[] = [
   { href: "/", icon: Home, label: "Dashboard" },
   { href: "/calendar", icon: CalendarDays, label: "Calendario" },
   { href: "/reservations", icon: Ticket, label: "Reservas" },
@@ -57,10 +63,13 @@ const sidebarIcons = [
   { href: "/routes", icon: MapIcon, label: "Rutas" },
   { href: "/alliances", icon: Building2, label: "Alianzas" },
   { href: "/maintenance", icon: Wrench, label: "Mantenimiento" },
-  { href: "/anticipos", icon: Banknote, label: "Anticipos" },
-  { href: "/income", icon: TrendingUp, label: "Ingresos" },
+  { href: "/income", icon: TrendingUp, label: "Ingresos", children: [
+    { href: "/income/debtors", label: "Quién me debe" },
+  ] },
   { href: "/paquetes", icon: Package, label: "Paquetes" },
-  { href: "/expenses", icon: Receipt, label: "Gastos" },
+  { href: "/expenses", icon: Receipt, label: "Gastos", children: [
+    { href: "/expenses/creditors", label: "A quién le debo" },
+  ] },
   { href: "/reports", icon: BarChart3, label: "Reportes" },
   { href: "/payment-methods", icon: CreditCard, label: "Medios de Pago" },
   { href: "/clients", icon: ContactRound, label: "Clientes" },
@@ -459,6 +468,12 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   const { settings } = useBusinessSettings();
   const { user, logout } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [expandedSidebarMenus, setExpandedSidebarMenus] = useState<Record<string, boolean>>({});
+
+  const toggleSidebarMenu = (href: string) => {
+    const childIsActive = sidebarIcons.find(item => item.href === href)?.children?.some(child => child.href === location) ?? false;
+    setExpandedSidebarMenus(current => ({ ...current, [href]: !(current[href] ?? childIsActive) }));
+  };
 
   // Close mobile menu on navigation
   useEffect(() => { setMobileMenuOpen(false); }, [location]);
@@ -499,24 +514,51 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
 
           {/* Nav items — scrollable */}
           <div className="flex-1 overflow-y-auto overflow-x-hidden [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-sidebar-border/60 [&::-webkit-scrollbar-track]:transparent flex flex-col gap-0.5">
-            {sidebarIcons.map(({ href, icon: Icon, label }) => {
-              const isActive = location === href;
+            {sidebarIcons.map(({ href, icon: Icon, label, children }) => {
+              const childIsActive = children?.some(child => child.href === location) ?? false;
+              const isActive = location === href || childIsActive;
+              const isExpanded = expandedSidebarMenus[href] ?? childIsActive;
               return (
-                <Link key={href} href={href}>
-                  <span
-                    className={cn(
-                      "flex items-center gap-3 mx-1.5 px-2.5 h-10 rounded-xl transition-all cursor-pointer",
-                      isActive
-                        ? "bg-primary text-primary-foreground shadow-md"
-                        : "text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-foreground"
-                    )}
-                  >
-                    <Icon className="w-5 h-5 shrink-0" />
-                    <span className="text-sm font-medium whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-150">
-                      {label}
+                <div key={href} className="relative">
+                  <Link href={href}>
+                    <span
+                      className={cn(
+                        "flex items-center gap-3 mx-1.5 px-2.5 h-10 rounded-xl transition-all cursor-pointer",
+                        isActive
+                          ? "bg-primary text-primary-foreground shadow-md"
+                          : "text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-foreground"
+                      )}
+                    >
+                      <Icon className="w-5 h-5 shrink-0" />
+                      <span className="text-sm font-medium whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity duration-150">
+                        {label}
+                      </span>
                     </span>
-                  </span>
-                </Link>
+                  </Link>
+                  {children && (
+                    <button type="button" onClick={() => toggleSidebarMenu(href)} aria-label={`Mostrar opciones de ${label}`}
+                      aria-expanded={isExpanded}
+                      className="absolute right-2 top-2 p-1 rounded-md text-sidebar-foreground/50 hover:bg-sidebar-accent hover:text-sidebar-foreground opacity-0 group-hover:opacity-100 transition-all">
+                      <ChevronDown className={cn("w-3.5 h-3.5 transition-transform", isExpanded && "rotate-180")} />
+                    </button>
+                  )}
+                  {children && isExpanded && (
+                    <div className="ml-10 mr-2 border-l border-sidebar-border pl-2 py-1 space-y-0.5">
+                      {children.map(child => (
+                        <Link key={child.href} href={child.href}>
+                          <span className={cn(
+                            "block px-2 py-2 rounded-lg text-xs font-medium whitespace-nowrap opacity-0 group-hover:opacity-100 transition-colors cursor-pointer",
+                            location === child.href
+                              ? "text-primary bg-primary/10"
+                              : "text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-foreground",
+                          )}>
+                            {child.label}
+                          </span>
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+                </div>
               );
             })}
           </div>
@@ -715,22 +757,49 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
 
               {/* Nav items grid */}
               <div className="px-4 pb-4 grid grid-cols-3 gap-2">
-                {sidebarIcons.map(({ href, icon: Icon, label }) => {
-                  const isActive = location === href;
+                {sidebarIcons.map(({ href, icon: Icon, label, children }) => {
+                  const childIsActive = children?.some(child => child.href === location) ?? false;
+                  const isActive = location === href || childIsActive;
+                  const isExpanded = expandedSidebarMenus[href] ?? childIsActive;
+                  const itemContent = (
+                    <button
+                      onClick={() => setMobileMenuOpen(false)}
+                      className={cn(
+                        "w-full flex flex-col items-center gap-1.5 py-4 px-2 rounded-2xl transition-all text-center",
+                        isActive
+                          ? "bg-primary text-primary-foreground shadow-md"
+                          : "bg-muted/50 text-foreground hover:bg-muted"
+                      )}
+                    >
+                      <Icon className="w-5 h-5" />
+                      <span className="text-[11px] font-medium leading-tight">{label}</span>
+                    </button>
+                  );
+                  if (children) {
+                    return (
+                      <div key={href} className="col-span-3 grid grid-cols-3 gap-2">
+                        <Link href={href} className="col-span-2">{itemContent}</Link>
+                        <button type="button" onClick={() => toggleSidebarMenu(href)} aria-expanded={isExpanded}
+                          className="flex flex-col items-center justify-center gap-1.5 py-3 rounded-2xl bg-muted/50 text-muted-foreground">
+                          <ChevronDown className={cn("w-4 h-4 transition-transform", isExpanded && "rotate-180")} />
+                          <span className="text-[10px]">{isExpanded ? "Ocultar" : "Opciones"}</span>
+                        </button>
+                        {isExpanded && children.map(child => (
+                          <Link key={child.href} href={child.href}>
+                            <button onClick={() => setMobileMenuOpen(false)} className={cn(
+                              "w-full py-3 px-2 rounded-xl text-xs font-semibold text-center transition-colors",
+                              location === child.href ? "bg-primary/10 text-primary" : "bg-muted/50 text-foreground hover:bg-muted",
+                            )}>
+                              {child.label}
+                            </button>
+                          </Link>
+                        ))}
+                      </div>
+                    );
+                  }
                   return (
                     <Link key={href} href={href}>
-                      <button
-                        onClick={() => setMobileMenuOpen(false)}
-                        className={cn(
-                          "w-full flex flex-col items-center gap-1.5 py-4 px-2 rounded-2xl transition-all text-center",
-                          isActive
-                            ? "bg-primary text-primary-foreground shadow-md"
-                            : "bg-muted/50 text-foreground hover:bg-muted"
-                        )}
-                      >
-                        <Icon className="w-5 h-5" />
-                        <span className="text-[11px] font-medium leading-tight">{label}</span>
-                      </button>
+                      {itemContent}
                     </Link>
                   );
                 })}

@@ -16,3 +16,4 @@ export * from "./anticipos";
 export * from "./socios";
 export * from "./liquidaciones";
 export * from "./paquetes";
+export * from "./debts";

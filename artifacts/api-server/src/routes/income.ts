@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { db, cashTransactionsTable, cashSessionsTable, reservationsTable, paymentMethodsTable, sociosTable, liquidacionesTable } from "@workspace/db";
+import { db, cashTransactionsTable, cashSessionsTable, reservationsTable, paymentMethodsTable, sociosTable, liquidacionesTable, anticiposTable, debtsTable, debtPaymentsTable } from "@workspace/db";
 import { eq, and, desc, gte, lte, sql, asc, inArray } from "drizzle-orm";
 import { requireAuth } from "../middleware/auth";
 
@@ -20,8 +20,8 @@ router.get("/income", requireAuth, async (req, res) => {
       .where(and(
         inArray(cashTransactionsTable.cashSessionId, sessionIds),
         eq(cashTransactionsTable.type, "income"),
-        ...(from ? [gte(cashTransactionsTable.createdAt, new Date(from))] : []),
-        ...(to ? [lte(cashTransactionsTable.createdAt, new Date(to + "T23:59:59"))] : []),
+        ...(from ? [sql`(${cashTransactionsTable.createdAt} AT TIME ZONE 'America/Bogota')::date >= ${from}::date`] : []),
+        ...(to ? [sql`(${cashTransactionsTable.createdAt} AT TIME ZONE 'America/Bogota')::date <= ${to}::date`] : []),
       ))
       .orderBy(desc(cashTransactionsTable.createdAt));
 
@@ -53,31 +53,104 @@ router.put("/income/:id", requireAuth, async (req, res) => {
     const cid = req.auth!.companyId;
     const id = parseInt(req.params.id);
     const { description, amount } = req.body;
-
-    // verify it belongs to company via session
-    const sessions = await db.select({ id: cashSessionsTable.id })
-      .from(cashSessionsTable).where(eq(cashSessionsTable.companyId, cid));
-    const sessionIds = sessions.map(s => s.id);
-
-    const [tx] = await db.select().from(cashTransactionsTable)
-      .where(and(eq(cashTransactionsTable.id, id), eq(cashTransactionsTable.type, "income"),
-        inArray(cashTransactionsTable.cashSessionId, sessionIds)));
-    if (!tx) return res.status(404).json({ error: "Not found" });
-
-    const updates: any = {};
-    if (description !== undefined) updates.description = description;
-    if (amount !== undefined && parseFloat(amount) > 0) {
-      const diff = parseFloat(amount) - (tx.amount || 0);
-      updates.amount = parseFloat(amount);
-      // Update session total
-      await db.update(cashSessionsTable)
-        .set({ totalIncome: sql`total_income + ${diff}` })
-        .where(eq(cashSessionsTable.id, tx.cashSessionId));
+    const parsedAmount = amount === undefined ? undefined : Number(amount);
+    if (parsedAmount !== undefined && (!Number.isFinite(parsedAmount) || parsedAmount <= 0)) {
+      return res.status(400).json({ error: "El monto debe ser mayor que cero" });
+    }
+    if (description !== undefined && typeof description !== "string") {
+      return res.status(400).json({ error: "La descripción debe ser texto" });
     }
 
-    const [updated] = await db.update(cashTransactionsTable).set(updates)
-      .where(eq(cashTransactionsTable.id, id)).returning();
-    res.json({ ...updated, createdAt: updated.createdAt?.toISOString?.() || updated.createdAt });
+    const result = await db.transaction(async (txDb) => {
+      const sessions = await txDb.select({ id: cashSessionsTable.id })
+        .from(cashSessionsTable).where(eq(cashSessionsTable.companyId, cid));
+      const sessionIds = sessions.map(session => session.id);
+      if (sessionIds.length === 0) return null;
+
+      const [income] = await txDb.select().from(cashTransactionsTable)
+        .where(and(
+          eq(cashTransactionsTable.id, id),
+          eq(cashTransactionsTable.type, "income"),
+          inArray(cashTransactionsTable.cashSessionId, sessionIds),
+        ));
+      if (!income) return null;
+
+      const updatedAmount = parsedAmount ?? income.amount;
+      const amountDifference = updatedAmount - income.amount;
+      const [debtPayment] = await txDb.select().from(debtPaymentsTable)
+        .where(eq(debtPaymentsTable.cashTransactionId, id));
+      let updatedDebtBalance: number | null = null;
+      if (debtPayment && amountDifference !== 0) {
+        const [debt] = await txDb.select().from(debtsTable).where(and(
+          eq(debtsTable.id, debtPayment.debtId),
+          eq(debtsTable.companyId, cid),
+        ));
+        if (!debt) return { ok: false as const, error: "Cuenta por cobrar no encontrada", status: 409 as const };
+        updatedDebtBalance = debt.balance - amountDifference;
+        if (updatedDebtBalance < 0) {
+          return { ok: false as const, error: "El monto actualizado supera el saldo total de la cuenta", status: 400 as const };
+        }
+      }
+
+      const [session] = await txDb.select({
+        id: cashSessionsTable.id,
+        closingBalance: cashSessionsTable.closingBalance,
+      }).from(cashSessionsTable).where(and(
+        eq(cashSessionsTable.id, income.cashSessionId),
+        eq(cashSessionsTable.companyId, cid),
+      ));
+
+      const [updated] = await txDb.update(cashTransactionsTable).set({
+        ...(description !== undefined && { description }),
+        ...(parsedAmount !== undefined && { amount: updatedAmount }),
+      }).where(eq(cashTransactionsTable.id, id)).returning();
+
+      if (amountDifference !== 0) {
+        await txDb.update(cashSessionsTable).set({
+          totalIncome: sql`GREATEST(0, total_income + ${amountDifference})`,
+          ...(session?.closingBalance !== null && session?.closingBalance !== undefined && {
+            closingBalance: sql`closing_balance + ${amountDifference}`,
+          }),
+        }).where(and(
+          eq(cashSessionsTable.id, income.cashSessionId),
+          eq(cashSessionsTable.companyId, cid),
+        ));
+
+        if (income.reservationId) {
+          await txDb.update(reservationsTable).set({
+            paidAmount: sql`GREATEST(0, paid_amount + ${amountDifference})`,
+          }).where(and(
+            eq(reservationsTable.id, income.reservationId),
+            eq(reservationsTable.companyId, cid),
+          ));
+        }
+
+        if (debtPayment && updatedDebtBalance !== null) {
+          await txDb.update(debtsTable).set({
+            balance: updatedDebtBalance,
+            status: updatedDebtBalance === 0 ? "paid" : "open",
+            updatedAt: new Date(),
+          }).where(and(
+            eq(debtsTable.id, debtPayment.debtId),
+            eq(debtsTable.companyId, cid),
+          ));
+        }
+      }
+
+      await txDb.update(anticiposTable).set({
+        ...(parsedAmount !== undefined && { amount: updatedAmount }),
+        ...(description !== undefined && { description }),
+      }).where(and(
+        eq(anticiposTable.cashTransactionId, id),
+        eq(anticiposTable.companyId, cid),
+      ));
+
+      return { ok: true as const, updated };
+    });
+
+    if (!result) return res.status(404).json({ error: "Not found" });
+    if (!result.ok) return res.status(result.status).json({ error: result.error });
+    res.json({ ...result.updated, createdAt: result.updated.createdAt?.toISOString?.() || result.updated.createdAt });
   } catch (err) { req.log.error(err); res.status(500).json({ error: "Internal server error" }); }
 });
 
@@ -86,21 +159,81 @@ router.delete("/income/:id", requireAuth, async (req, res) => {
   try {
     const cid = req.auth!.companyId;
     const id = parseInt(req.params.id);
+    const deleted = await db.transaction(async (txDb) => {
+      const sessions = await txDb.select({ id: cashSessionsTable.id })
+        .from(cashSessionsTable).where(eq(cashSessionsTable.companyId, cid));
+      const sessionIds = sessions.map(session => session.id);
+      if (sessionIds.length === 0) return false;
 
-    const sessions = await db.select({ id: cashSessionsTable.id })
-      .from(cashSessionsTable).where(eq(cashSessionsTable.companyId, cid));
-    const sessionIds = sessions.map(s => s.id);
+      const [income] = await txDb.select().from(cashTransactionsTable)
+        .where(and(
+          eq(cashTransactionsTable.id, id),
+          eq(cashTransactionsTable.type, "income"),
+          inArray(cashTransactionsTable.cashSessionId, sessionIds),
+        ));
+      if (!income) return false;
+      const [debtPayment] = await txDb.select().from(debtPaymentsTable)
+        .where(eq(debtPaymentsTable.cashTransactionId, id));
+      const [debt] = debtPayment
+        ? await txDb.select().from(debtsTable).where(and(
+          eq(debtsTable.id, debtPayment.debtId),
+          eq(debtsTable.companyId, cid),
+        ))
+        : [undefined];
+      if (debtPayment && !debt) {
+        return { error: "Cuenta por cobrar no encontrada", status: 409 as const };
+      }
 
-    const [tx] = await db.select().from(cashTransactionsTable)
-      .where(and(eq(cashTransactionsTable.id, id), eq(cashTransactionsTable.type, "income"),
-        inArray(cashTransactionsTable.cashSessionId, sessionIds)));
-    if (!tx) return res.status(404).json({ error: "Not found" });
+      const [session] = await txDb.select({
+        closingBalance: cashSessionsTable.closingBalance,
+      }).from(cashSessionsTable).where(and(
+        eq(cashSessionsTable.id, income.cashSessionId),
+        eq(cashSessionsTable.companyId, cid),
+      ));
 
-    await db.update(cashSessionsTable)
-      .set({ totalIncome: sql`MAX(0, total_income - ${tx.amount || 0})` })
-      .where(eq(cashSessionsTable.id, tx.cashSessionId));
+      await txDb.delete(anticiposTable).where(and(
+        eq(anticiposTable.cashTransactionId, id),
+        eq(anticiposTable.companyId, cid),
+      ));
+      if (debtPayment && debt) {
+        const restoredBalance = Math.min(debt.totalAmount, debt.balance + income.amount);
+        await txDb.update(debtsTable).set({
+          balance: restoredBalance,
+          status: restoredBalance === 0 ? "paid" : "open",
+          updatedAt: new Date(),
+        }).where(and(
+          eq(debtsTable.id, debt.id),
+          eq(debtsTable.companyId, cid),
+        ));
+        await txDb.delete(debtPaymentsTable).where(eq(debtPaymentsTable.id, debtPayment.id));
+      }
 
-    await db.delete(cashTransactionsTable).where(eq(cashTransactionsTable.id, id));
+      if (income.reservationId) {
+        await txDb.update(reservationsTable).set({
+          paidAmount: sql`GREATEST(0, paid_amount - ${income.amount})`,
+        }).where(and(
+          eq(reservationsTable.id, income.reservationId),
+          eq(reservationsTable.companyId, cid),
+        ));
+      }
+
+      await txDb.update(cashSessionsTable).set({
+        totalIncome: sql`GREATEST(0, total_income - ${income.amount})`,
+        ...(session?.closingBalance !== null && session?.closingBalance !== undefined && {
+          closingBalance: sql`closing_balance - ${income.amount}`,
+        }),
+      }).where(and(
+        eq(cashSessionsTable.id, income.cashSessionId),
+        eq(cashSessionsTable.companyId, cid),
+      ));
+
+      await txDb.delete(cashTransactionsTable).where(eq(cashTransactionsTable.id, id));
+      return true;
+    });
+    if (!deleted) return res.status(404).json({ error: "Not found" });
+    if (typeof deleted === "object" && "error" in deleted) {
+      return res.status(deleted.status).json({ error: deleted.error });
+    }
     res.status(204).end();
   } catch (err) { req.log.error(err); res.status(500).json({ error: "Internal server error" }); }
 });
@@ -112,26 +245,31 @@ router.get("/reports/liquidation", requireAuth, async (req, res) => {
     const { from, to } = req.query as Record<string, string>;
     if (!from || !to) return res.status(400).json({ error: "from and to required" });
 
-    const fromDate = new Date(from);
-    const toDate = new Date(to + "T23:59:59");
-
     const sessions = await db.select({ id: cashSessionsTable.id })
       .from(cashSessionsTable).where(eq(cashSessionsTable.companyId, cid));
     const sessionIds = sessions.map(s => s.id);
 
-    if (sessionIds.length === 0) return res.json({ totalIncome: 0, totalCommissions: 0, totalExpenses: 0, net: 0, socios: [] });
+    const [completedSales] = await db.select({
+      total: sql<number>`coalesce(sum(${reservationsTable.totalPrice}), 0)`,
+    }).from(reservationsTable).where(and(
+      eq(reservationsTable.companyId, cid),
+      eq(reservationsTable.status, "completed"),
+      gte(reservationsTable.date, from),
+      lte(reservationsTable.date, to),
+    ));
 
-    const txs = await db.select().from(cashTransactionsTable)
-      .where(and(
-        inArray(cashTransactionsTable.cashSessionId, sessionIds),
-        gte(cashTransactionsTable.createdAt, fromDate),
-        lte(cashTransactionsTable.createdAt, toDate),
-      ));
+    const txs = sessionIds.length > 0
+      ? await db.select().from(cashTransactionsTable)
+        .where(and(
+          inArray(cashTransactionsTable.cashSessionId, sessionIds),
+          sql`(${cashTransactionsTable.createdAt} AT TIME ZONE 'America/Bogota')::date >= ${from}::date`,
+          sql`(${cashTransactionsTable.createdAt} AT TIME ZONE 'America/Bogota')::date <= ${to}::date`,
+        ))
+      : [];
 
-    const incomeTxs = txs.filter(t => t.type === "income");
     const expenseTxs = txs.filter(t => t.type === "expense");
 
-    const totalIncome = incomeTxs.reduce((s, t) => s + (t.amount || 0), 0);
+    const totalIncome = Number(completedSales?.total || 0);
     const commissionTxs = expenseTxs.filter(t => t.category === "commission");
     const operationalTxs = expenseTxs.filter(t => t.category !== "commission");
     const totalCommissions = commissionTxs.reduce((s, t) => s + (t.amount || 0), 0);

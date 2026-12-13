@@ -56,10 +56,19 @@ export function PaymentModal({ reservationId, reservationCode, totalPrice, paidA
         body: JSON.stringify({ amount: amt, paymentMethodId: selectedMethod, description, paidBy: paidBy || "Operador" })
       });
       queryClient.invalidateQueries({ queryKey: ["/api/reservations"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/cash-sessions/current"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/income"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/stats"] });
       toast({ title: `Pago de ${formatCurrency(amt)} registrado` });
       onSuccess(result.reservation);
     } catch (e: any) {
-      toast({ title: "Error al registrar pago", description: e.message, variant: "destructive" });
+      toast({
+        title: "Error al registrar pago",
+        description: e.message === "NO_CASH_SESSION"
+          ? "Abre la caja antes de registrar el anticipo."
+          : e.message,
+        variant: "destructive",
+      });
     } finally {
       setSaving(false);
     }

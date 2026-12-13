@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db, cashSessionsTable, cashTransactionsTable, alliancesTable } from "@workspace/db";
-import { eq, and, gte, lte, sql, inArray } from "drizzle-orm";
+import { eq, and, sql, inArray } from "drizzle-orm";
 import { requireAuth } from "../middleware/auth";
 
 const router = Router();
@@ -19,8 +19,8 @@ router.get("/cash-sessions", requireAuth, async (req, res) => {
     const { startDate, endDate } = req.query as Record<string, string>;
     let query = db.select().from(cashSessionsTable).$dynamic();
     const conds: any[] = [eq(cashSessionsTable.companyId, cid)];
-    if (startDate) conds.push(gte(sql`date(${cashSessionsTable.openedAt}, 'unixepoch')`, startDate));
-    if (endDate) conds.push(lte(sql`date(${cashSessionsTable.openedAt}, 'unixepoch')`, endDate));
+    if (startDate) conds.push(sql`(${cashSessionsTable.openedAt} AT TIME ZONE 'America/Bogota')::date >= ${startDate}::date`);
+    if (endDate) conds.push(sql`(${cashSessionsTable.openedAt} AT TIME ZONE 'America/Bogota')::date <= ${endDate}::date`);
     query = query.where(and(...conds));
     const rows = await query.orderBy(cashSessionsTable.openedAt);
     res.json(rows.map(fmtSession));
@@ -119,7 +119,10 @@ router.get("/cash-reports/daily", requireAuth, async (req, res) => {
     const cid = req.auth!.companyId;
     const { date } = req.query as Record<string, string>;
     const sessions = await db.select().from(cashSessionsTable)
-      .where(and(eq(cashSessionsTable.companyId, cid), eq(sql`date(${cashSessionsTable.openedAt}, 'unixepoch')`, date)));
+      .where(and(
+        eq(cashSessionsTable.companyId, cid),
+        sql`(${cashSessionsTable.openedAt} AT TIME ZONE 'America/Bogota')::date = ${date}::date`,
+      ));
     const sessionIds = sessions.map(s => s.id);
     const allTxs = sessionIds.length > 0
       ? await db.select().from(cashTransactionsTable)
@@ -137,8 +140,8 @@ router.get("/cash-reports/weekly", requireAuth, async (req, res) => {
     const sessions = await db.select().from(cashSessionsTable)
       .where(and(
         eq(cashSessionsTable.companyId, cid),
-        gte(sql`date(${cashSessionsTable.openedAt}, 'unixepoch')`, startDate),
-        lte(sql`date(${cashSessionsTable.openedAt}, 'unixepoch')`, endDate),
+        sql`(${cashSessionsTable.openedAt} AT TIME ZONE 'America/Bogota')::date >= ${startDate}::date`,
+        sql`(${cashSessionsTable.openedAt} AT TIME ZONE 'America/Bogota')::date <= ${endDate}::date`,
       ));
     const sessionIds = sessions.map(s => s.id);
     const allTxs = sessionIds.length > 0
@@ -154,12 +157,12 @@ router.get("/cash-reports/monthly", requireAuth, async (req, res) => {
     const cid = req.auth!.companyId;
     const { year, month } = req.query as Record<string, string>;
     const startDate = `${year}-${String(month).padStart(2, "0")}-01`;
-    const endDate = new Date(parseInt(year), parseInt(month), 0).toISOString().split("T")[0];
+    const endDate = new Date(Date.UTC(parseInt(year), parseInt(month), 0)).toISOString().split("T")[0];
     const sessions = await db.select().from(cashSessionsTable)
       .where(and(
         eq(cashSessionsTable.companyId, cid),
-        gte(sql`date(${cashSessionsTable.openedAt}, 'unixepoch')`, startDate),
-        lte(sql`date(${cashSessionsTable.openedAt}, 'unixepoch')`, endDate),
+        sql`(${cashSessionsTable.openedAt} AT TIME ZONE 'America/Bogota')::date >= ${startDate}::date`,
+        sql`(${cashSessionsTable.openedAt} AT TIME ZONE 'America/Bogota')::date <= ${endDate}::date`,
       ));
     const sessionIds = sessions.map(s => s.id);
     const allTxs = sessionIds.length > 0
@@ -171,8 +174,8 @@ router.get("/cash-reports/monthly", requireAuth, async (req, res) => {
 });
 
 function addDays(dateStr: string, days: number): string {
-  const d = new Date(dateStr);
-  d.setDate(d.getDate() + days);
+  const d = new Date(`${dateStr}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().split("T")[0];
 }
 

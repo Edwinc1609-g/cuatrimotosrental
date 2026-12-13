@@ -70,12 +70,38 @@ export async function upsertClient(companyId: number, data: {
       }
     }
 
-    // 3. Create new client
+    // 3. Match by email (tertiary dedup)
+    if (data.email?.trim()) {
+      const existing = await db
+        .select({ id: clientsTable.id })
+        .from(clientsTable)
+        .where(and(
+          eq(clientsTable.companyId, companyId),
+          eq(clientsTable.email, data.email.trim().toLowerCase()),
+        ))
+        .limit(1);
+
+      if (existing[0]) {
+        await db.update(clientsTable).set({
+          name: data.name,
+          ...(data.phone?.trim() && { phone: data.phone.trim() }),
+          ...(data.documentNumber?.trim() && { documentNumber: data.documentNumber.trim() }),
+          ...(data.documentType && { documentType: data.documentType }),
+          ...(data.birthDate && { birthDate: data.birthDate }),
+          ...(data.emergencyContact && { emergencyContact: data.emergencyContact }),
+          ...(data.emergencyPhone && { emergencyPhone: data.emergencyPhone }),
+          updatedAt: new Date(),
+        }).where(eq(clientsTable.id, existing[0].id));
+        return existing[0].id;
+      }
+    }
+
+    // 4. Create new client
     const [newClient] = await db.insert(clientsTable).values({
       companyId,
       name: data.name,
       phone: data.phone?.trim() || null,
-      email: data.email?.trim() || null,
+      email: data.email?.trim().toLowerCase() || null,
       documentType: data.documentType || "cedula",
       documentNumber: data.documentNumber?.trim() || null,
       birthDate: data.birthDate || null,
@@ -84,8 +110,8 @@ export async function upsertClient(companyId: number, data: {
     }).returning({ id: clientsTable.id });
 
     return newClient.id;
-  } catch {
-    return null;
+  } catch (error) {
+    throw error;
   }
 }
 

@@ -120,10 +120,10 @@ export default function AnticipOsPage() {
         <div>
           <h1 className="text-2xl font-display font-bold flex items-center gap-2">
             <Banknote className="w-6 h-6 text-amber-500" />
-            Anticipos pendientes
+            Anticipos por regularizar
           </h1>
           <p className="text-muted-foreground text-sm mt-1">
-            Pagos recibidos que aún no se han registrado en la caja
+            Los anticipos nuevos se registran como ingreso al crearlos. Aquí aparecen registros anteriores pendientes de caja.
           </p>
         </div>
         <button
@@ -140,9 +140,9 @@ export default function AnticipOsPage() {
       {anticipos.length > 0 && (
         <div className="bg-amber-50 border border-amber-200 rounded-2xl p-5 flex items-center justify-between gap-4">
           <div>
-            <p className="text-amber-700 text-sm font-semibold">Total en anticipos pendientes</p>
+            <p className="text-amber-700 text-sm font-semibold">Total de anticipos antiguos por regularizar</p>
             <p className="text-3xl font-bold text-amber-800 mt-1">{formatCurrency(anticipos.reduce((s, a) => s + a.amount, 0))}</p>
-            <p className="text-amber-600 text-xs mt-1">{anticipos.length} anticipo{anticipos.length !== 1 ? "s" : ""} por registrar</p>
+            <p className="text-amber-600 text-xs mt-1">{anticipos.length} registro{anticipos.length !== 1 ? "s" : ""} por agregar a caja</p>
           </div>
           <div className="w-14 h-14 rounded-2xl bg-amber-100 flex items-center justify-center shrink-0">
             <Banknote className="w-7 h-7 text-amber-500" />

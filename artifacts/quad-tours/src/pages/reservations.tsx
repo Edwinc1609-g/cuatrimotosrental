@@ -34,6 +34,27 @@ type Passenger = {
   emergencyPhone: string | null;
 };
 
+type ClientOption = {
+  id: number;
+  name: string;
+  email?: string | null;
+  phone?: string | null;
+  documentType?: string | null;
+  documentNumber?: string | null;
+  birthDate?: string | null;
+  emergencyContact?: string | null;
+  emergencyPhone?: string | null;
+};
+
+function useClientAutocomplete(search: string) {
+  return useQuery<ClientOption[]>({
+    queryKey: ["/api/clients", "autocomplete", search],
+    queryFn: () => authFetch(`/api/clients${search ? `?search=${encodeURIComponent(search)}` : ""}`),
+    enabled: search.trim().length >= 2,
+    staleTime: 20_000,
+  });
+}
+
 function useCompanyUsers() {
   const base = (import.meta.env.BASE_URL ?? "").replace(/\/$/, "");
   return useQuery<CompanyUser[]>({
@@ -74,10 +95,14 @@ export default function ReservationsPage() {
     }
   });
 
-  const filtered = reservations?.filter(r => 
-    r.clientName.toLowerCase().includes(searchTerm.toLowerCase()) || 
-    r.reservationCode.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const filtered = reservations
+    ?.filter(r =>
+      r.clientName.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      r.reservationCode.toLowerCase().includes(searchTerm.toLowerCase())
+    )
+    .sort((a, b) =>
+      b.date.localeCompare(a.date) || b.startTime.localeCompare(a.startTime)
+    );
 
   return (
     <div className="p-4 sm:p-6 space-y-4 sm:space-y-6">
@@ -751,6 +776,12 @@ function ResDetailPanel({ res, onClose, onEdit, onDelete }: { res: Reservation, 
 const resSchema = z.object({
   clientName: z.string().min(1, "Requerido"),
   clientPhone: z.string().optional(),
+  clientEmail: z.string().optional(),
+  clientDocumentType: z.string().optional(),
+  clientDocumentNumber: z.string().optional(),
+  clientBirthDate: z.string().optional(),
+  clientEmergencyContact: z.string().optional(),
+  clientEmergencyPhone: z.string().optional(),
   tourRouteId: z.coerce.number().min(1, "Requerido"),
   motoId: z.coerce.number().min(1, "Requerido"),
   allianceId: z.coerce.number().optional().nullable(),
@@ -767,6 +798,12 @@ type GroupMember = {
   id: string;
   clientName: string;
   clientPhone: string;
+  clientEmail: string;
+  clientDocumentType: string;
+  clientDocumentNumber: string;
+  clientBirthDate: string;
+  clientEmergencyContact: string;
+  clientEmergencyPhone: string;
   motoId: string;
   numPassengers: number;
   totalPrice: number;
@@ -809,6 +846,61 @@ function MotoSelector({ motoAvailability, takenMotoIds, value, onChange, disable
   );
 }
 
+function ClientNameAutocomplete({ value, onChange, onSelect, placeholder = "Nombre completo" }: {
+  value: string;
+  onChange: (value: string) => void;
+  onSelect: (client: ClientOption) => void;
+  placeholder?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [debounced, setDebounced] = useState("");
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebounced(value.trim()), 250);
+    return () => window.clearTimeout(timer);
+  }, [value]);
+
+  const { data: clients = [] } = useClientAutocomplete(debounced);
+
+  return (
+    <div className="relative">
+      <input
+        type="text"
+        value={value}
+        placeholder={placeholder}
+        onChange={(event) => {
+          onChange(event.target.value);
+          setOpen(true);
+        }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => window.setTimeout(() => setOpen(false), 150)}
+        className="w-full px-3 py-2 text-sm bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none"
+      />
+      {open && debounced.length >= 2 && clients.length > 0 && (
+        <div className="absolute z-[60] mt-1 w-full max-h-56 overflow-y-auto rounded-xl border border-border bg-card shadow-xl">
+          {clients.slice(0, 8).map((client) => (
+            <button
+              key={client.id}
+              type="button"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                onSelect(client);
+                setOpen(false);
+              }}
+              className="w-full px-3 py-2.5 text-left hover:bg-muted/60 transition-colors border-b border-border last:border-b-0"
+            >
+              <p className="text-sm font-semibold truncate">{client.name}</p>
+              <p className="text-xs text-muted-foreground truncate">
+                {[client.documentNumber, client.phone, client.email].filter(Boolean).join(" · ") || "Cliente existente"}
+              </p>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ResFormPanel({ onClose }: { onClose: () => void }) {
   const queryClient = useQueryClient();
   const { data: routes } = useListTourRoutes();
@@ -819,14 +911,14 @@ function ResFormPanel({ onClose }: { onClose: () => void }) {
   const [isGroup, setIsGroup] = useState(false);
   const [creatingGroup, setCreatingGroup] = useState(false);
   const [groupMembers, setGroupMembers] = useState<GroupMember[]>([
-    { id: "1", clientName: "", clientPhone: "", motoId: "", numPassengers: 1, totalPrice: 0, paidAmount: 0, expanded: true },
-    { id: "2", clientName: "", clientPhone: "", motoId: "", numPassengers: 1, totalPrice: 0, paidAmount: 0, expanded: true },
+    { id: "1", clientName: "", clientPhone: "", clientEmail: "", clientDocumentType: "cedula", clientDocumentNumber: "", clientBirthDate: "", clientEmergencyContact: "", clientEmergencyPhone: "", motoId: "", numPassengers: 1, totalPrice: 0, paidAmount: 0, expanded: true },
+    { id: "2", clientName: "", clientPhone: "", clientEmail: "", clientDocumentType: "cedula", clientDocumentNumber: "", clientBirthDate: "", clientEmergencyContact: "", clientEmergencyPhone: "", motoId: "", numPassengers: 1, totalPrice: 0, paidAmount: 0, expanded: true },
   ]);
 
   const [motoAvailability, setMotoAvailability] = useState<any[] | null>(null);
   const [availabilityLoading, setAvailabilityLoading] = useState(false);
 
-  const { register, handleSubmit, watch, setValue, getValues, formState: { errors } } = useForm({
+  const { register, handleSubmit, watch, setValue, getValues, formState: { errors } } = useForm<z.infer<typeof resSchema>>({
     resolver: zodResolver(resSchema),
     defaultValues: {
       date: format(new Date(), "yyyy-MM-dd"),
@@ -873,7 +965,7 @@ function ResFormPanel({ onClose }: { onClose: () => void }) {
     const route = routes?.find(r => r.id === parseInt(watchRouteId));
     setGroupMembers(prev => [...prev, {
       id: String(Date.now()),
-      clientName: "", clientPhone: "", motoId: "",
+      clientName: "", clientPhone: "", clientEmail: "", clientDocumentType: "cedula", clientDocumentNumber: "", clientBirthDate: "", clientEmergencyContact: "", clientEmergencyPhone: "", motoId: "",
       numPassengers: 1, totalPrice: route?.priceBase ?? 0, paidAmount: 0, expanded: true
     }]);
   };
@@ -918,6 +1010,12 @@ function ResFormPanel({ onClose }: { onClose: () => void }) {
           body: JSON.stringify({
             clientName: member.clientName,
             clientPhone: member.clientPhone || undefined,
+            clientEmail: member.clientEmail || undefined,
+            clientDocumentType: member.clientDocumentType || undefined,
+            clientDocumentNumber: member.clientDocumentNumber || undefined,
+            clientBirthDate: member.clientBirthDate || undefined,
+            clientEmergencyContact: member.clientEmergencyContact || undefined,
+            clientEmergencyPhone: member.clientEmergencyPhone || undefined,
             tourRouteId: parseInt(String(shared.tourRouteId)),
             motoId: member.motoId ? parseInt(member.motoId) : undefined,
             allianceId: shared.allianceId ? parseInt(String(shared.allianceId)) : undefined,
@@ -1037,12 +1135,61 @@ function ResFormPanel({ onClose }: { onClose: () => void }) {
                 <h3 className="font-semibold text-primary flex items-center gap-2"><Ticket className="w-4 h-4"/> Datos del Cliente</h3>
                 <div className="space-y-1.5">
                   <label className="text-sm font-semibold">Nombre del Titular</label>
-                  <input {...register("clientName")} placeholder="Nombre completo" className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none" />
+                  <ClientNameAutocomplete
+                    value={watch("clientName") || ""}
+                    onChange={(value) => setValue("clientName", value, { shouldValidate: true })}
+                    onSelect={(client) => {
+                      setValue("clientName", client.name);
+                      setValue("clientPhone", client.phone || "");
+                      setValue("clientEmail", client.email || "");
+                      setValue("clientDocumentType", client.documentType || "cedula");
+                      setValue("clientDocumentNumber", client.documentNumber || "");
+                      setValue("clientBirthDate", client.birthDate || "");
+                      setValue("clientEmergencyContact", client.emergencyContact || "");
+                      setValue("clientEmergencyPhone", client.emergencyPhone || "");
+                      toast({ title: "Cliente encontrado", description: "Los datos fueron rellenados automáticamente" });
+                    }}
+                  />
                   {errors.clientName && <span className="text-xs text-rose-500">{(errors.clientName as any).message}</span>}
                 </div>
                 <div className="space-y-1.5">
                   <label className="text-sm font-semibold">Teléfono</label>
                   <input {...register("clientPhone")} className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none" />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-semibold">Correo</label>
+                    <input type="email" {...register("clientEmail")} placeholder="Opcional" className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-semibold">Tipo de documento</label>
+                    <select {...register("clientDocumentType")} className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none">
+                      <option value="cedula">Cédula</option>
+                      <option value="passport">Pasaporte</option>
+                      <option value="cedula_extranjera">Cédula extranjera</option>
+                      <option value="otro">Otro</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-semibold">Número de documento</label>
+                    <input {...register("clientDocumentNumber")} placeholder="Opcional" className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-semibold">Fecha de nacimiento</label>
+                    <input type="date" {...register("clientBirthDate")} className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none" />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-semibold">Contacto de emergencia</label>
+                    <input {...register("clientEmergencyContact")} placeholder="Opcional" className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-semibold">Teléfono de emergencia</label>
+                    <input {...register("clientEmergencyPhone")} placeholder="Opcional" className="w-full px-3 py-2 bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none" />
+                  </div>
                 </div>
                 <div className="space-y-1.5">
                   <label className="text-sm font-semibold flex items-center gap-2">
@@ -1144,12 +1291,20 @@ function ResFormPanel({ onClose }: { onClose: () => void }) {
                       <div className="grid grid-cols-2 gap-3">
                         <div className="space-y-1">
                           <label className="text-xs font-semibold text-muted-foreground">Nombre *</label>
-                          <input
-                            type="text"
-                            placeholder="Nombre completo"
+                          <ClientNameAutocomplete
                             value={member.clientName}
-                            onChange={e => updateMember(member.id, "clientName", e.target.value)}
-                            className="w-full px-3 py-2 text-sm bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none"
+                            onChange={value => updateMember(member.id, "clientName", value)}
+                            onSelect={client => setGroupMembers(prev => prev.map(m => m.id === member.id ? {
+                              ...m,
+                              clientName: client.name,
+                              clientPhone: client.phone || "",
+                              clientEmail: client.email || "",
+                              clientDocumentType: client.documentType || "cedula",
+                              clientDocumentNumber: client.documentNumber || "",
+                              clientBirthDate: client.birthDate || "",
+                              clientEmergencyContact: client.emergencyContact || "",
+                              clientEmergencyPhone: client.emergencyPhone || "",
+                            } : m))}
                           />
                         </div>
                         <div className="space-y-1">
@@ -1159,6 +1314,28 @@ function ResFormPanel({ onClose }: { onClose: () => void }) {
                             placeholder="Opcional"
                             value={member.clientPhone}
                             onChange={e => updateMember(member.id, "clientPhone", e.target.value)}
+                            className="w-full px-3 py-2 text-sm bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <label className="text-xs font-semibold text-muted-foreground">Correo</label>
+                          <input
+                            type="email"
+                            value={member.clientEmail}
+                            onChange={e => updateMember(member.id, "clientEmail", e.target.value)}
+                            placeholder="Opcional"
+                            className="w-full px-3 py-2 text-sm bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-xs font-semibold text-muted-foreground">Documento</label>
+                          <input
+                            value={member.clientDocumentNumber}
+                            onChange={e => updateMember(member.id, "clientDocumentNumber", e.target.value)}
+                            placeholder="Opcional"
                             className="w-full px-3 py-2 text-sm bg-background border border-border rounded-xl focus:ring-2 focus:ring-primary/20 outline-none"
                           />
                         </div>

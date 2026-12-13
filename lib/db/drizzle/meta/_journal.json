@@ -1,0 +1,20 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796612577752,
+      "tag": "0000_woozy_thing",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796701686859,
+      "tag": "0001_tranquil_agent_brand",
+      "breakpoints": true
+    }
+  ]
+}

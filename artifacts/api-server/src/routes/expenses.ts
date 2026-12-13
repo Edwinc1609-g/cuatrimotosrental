@@ -1,7 +1,7 @@
 import { Router } from "express";
-import { db, cashSessionsTable, cashTransactionsTable } from "@workspace/db";
+import { db, cashSessionsTable, cashTransactionsTable, debtsTable, debtPaymentsTable } from "@workspace/db";
 import { expenseCategoriesTable } from "@workspace/db/schema";
-import { eq, and, ne, desc } from "drizzle-orm";
+import { eq, and, ne, desc, inArray, sql } from "drizzle-orm";
 import { requireAuth } from "../middleware/auth";
 
 const router = Router();
@@ -77,24 +77,66 @@ router.delete("/expenses/:id", requireAuth, async (req, res) => {
   try {
     const cid = req.auth!.companyId;
     const id = parseInt(req.params.id);
+    const result = await db.transaction(async txDb => {
+      const sessions = await txDb.select({ id: cashSessionsTable.id })
+        .from(cashSessionsTable).where(eq(cashSessionsTable.companyId, cid));
+      const sessionIds = sessions.map(session => session.id);
+      if (sessionIds.length === 0) return { ok: false as const, error: "Gasto no encontrado", status: 404 as const };
 
-    const [tx] = await db.select().from(cashTransactionsTable).where(eq(cashTransactionsTable.id, id));
-    if (!tx) return res.status(404).json({ error: "Gasto no encontrado" });
+      const [expense] = await txDb.select().from(cashTransactionsTable).where(and(
+        eq(cashTransactionsTable.id, id),
+        eq(cashTransactionsTable.type, "expense"),
+        inArray(cashTransactionsTable.cashSessionId, sessionIds),
+      ));
+      if (!expense) return { ok: false as const, error: "Gasto no encontrado", status: 404 as const };
 
-    // Verify belongs to this company
-    const [session] = await db.select().from(cashSessionsTable)
-      .where(and(eq(cashSessionsTable.id, tx.cashSessionId), eq(cashSessionsTable.companyId, cid)));
-    if (!session) return res.status(404).json({ error: "No autorizado" });
+      const [debtPayment] = await txDb.select().from(debtPaymentsTable)
+        .where(eq(debtPaymentsTable.cashTransactionId, id));
+      const [debt] = debtPayment
+        ? await txDb.select().from(debtsTable).where(and(
+          eq(debtsTable.id, debtPayment.debtId),
+          eq(debtsTable.companyId, cid),
+        ))
+        : [undefined];
+      if (debtPayment && !debt) {
+        return { ok: false as const, error: "Cuenta por pagar no encontrada", status: 409 as const };
+      }
 
-    await db.delete(cashTransactionsTable).where(eq(cashTransactionsTable.id, id));
+      const [session] = await txDb.select({
+        id: cashSessionsTable.id,
+        closingBalance: cashSessionsTable.closingBalance,
+      }).from(cashSessionsTable).where(and(
+        eq(cashSessionsTable.id, expense.cashSessionId),
+        eq(cashSessionsTable.companyId, cid),
+      ));
 
-    // Reverse from session if it's still open
-    if (session.status === "open") {
-      await db.update(cashSessionsTable)
-        .set({ totalExpenses: Math.max(0, (session.totalExpenses || 0) - tx.amount) })
-        .where(eq(cashSessionsTable.id, session.id));
-    }
+      if (debtPayment && debt) {
+        const restoredBalance = Math.min(debt.totalAmount, debt.balance + expense.amount);
+        await txDb.update(debtsTable).set({
+          balance: restoredBalance,
+          status: restoredBalance === 0 ? "paid" : "open",
+          updatedAt: new Date(),
+        }).where(and(
+          eq(debtsTable.id, debt.id),
+          eq(debtsTable.companyId, cid),
+        ));
+        await txDb.delete(debtPaymentsTable).where(eq(debtPaymentsTable.id, debtPayment.id));
+      }
 
+      await txDb.update(cashSessionsTable).set({
+        totalExpenses: sql`GREATEST(0, total_expenses - ${expense.amount})`,
+        ...(session?.closingBalance !== null && session?.closingBalance !== undefined && {
+          closingBalance: sql`closing_balance + ${expense.amount}`,
+        }),
+      }).where(and(
+        eq(cashSessionsTable.id, expense.cashSessionId),
+        eq(cashSessionsTable.companyId, cid),
+      ));
+      await txDb.delete(cashTransactionsTable).where(eq(cashTransactionsTable.id, id));
+      return { ok: true as const };
+    });
+
+    if (!result.ok) return res.status(result.status).json({ error: result.error });
     res.json({ success: true });
   } catch (err) { req.log.error(err); res.status(500).json({ error: "Internal server error" }); }
 });

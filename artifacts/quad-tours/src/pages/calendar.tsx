@@ -1096,14 +1096,10 @@ function AnimatePresencePanel({ reservation: initRes, onClose, routes, motos, on
   const [selectedPassenger, setSelectedPassenger] = useState<any | null>(null);
   const updateMut = useUpdateReservation();
 
-  // Sync when parent reservation changes (e.g. clicking a different chip)
+  // Keep the detail summary in sync when reservation data is refreshed.
   useEffect(() => {
     setReservation(initRes);
-    setActiveTab("info");
-    setPassengers([]);
-    setPackages([]);
-    setPendingForms({});
-  }, [initRes?.id]);
+  }, [initRes]);
 
   // Fetch packages on mount and when reservation changes
   useEffect(() => {

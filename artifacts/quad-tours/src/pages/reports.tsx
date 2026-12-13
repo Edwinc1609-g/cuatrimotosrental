@@ -460,8 +460,9 @@ function LiquidarTab() {
           {/* Summary cards */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4">
-              <p className="text-xs font-semibold text-emerald-700 mb-1">Ingresos</p>
+              <p className="text-xs font-semibold text-emerald-700 mb-1">Ventas de tours finalizados</p>
               <p className="text-2xl font-bold text-emerald-800">{formatCurrency(liq.totalIncome)}</p>
+              <p className="text-xs text-emerald-700 mt-1">Por fecha del tour; anticipos no incluidos</p>
             </div>
             <div className="bg-indigo-50 border border-indigo-200 rounded-2xl p-4">
               <p className="text-xs font-semibold text-indigo-700 mb-1">Comisiones</p>

@@ -11,6 +11,18 @@ out-tsc
 # dependencies
 node_modules
 
+# Local environment and credentials
+.env
+.env.*
+!.env.example
+
+# Local databases and SQLite sidecars
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+
 # IDEs and editors
 /.idea
 .project

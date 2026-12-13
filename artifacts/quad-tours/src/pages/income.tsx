@@ -7,10 +7,12 @@ import { format, parseISO } from "date-fns";
 import { es } from "date-fns/locale";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "@/lib/utils";
+import { useQueryClient } from "@tanstack/react-query";
 
 interface IncomeTx {
   id: number;
   cashSessionId: number;
+  reservationId?: number | null;
   description: string;
   amount: number;
   category: string | null;
@@ -21,6 +23,7 @@ interface IncomeTx {
 }
 
 export default function IncomePage() {
+  const queryClient = useQueryClient();
   const [txs, setTxs] = useState<IncomeTx[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -52,13 +55,20 @@ export default function IncomePage() {
   };
 
   const saveEdit = async (id: number) => {
+    const amount = Number(editAmt);
+    if (!editDesc.trim() || !Number.isFinite(amount) || amount <= 0) {
+      toast({ title: "Revisa los datos", description: "La descripción y el monto deben ser válidos.", variant: "destructive" });
+      return;
+    }
+
     setSaving(true);
     try {
       const updated = await authFetch(`/api/income/${id}`, {
         method: "PUT",
-        body: JSON.stringify({ description: editDesc, amount: parseFloat(editAmt) }),
+        body: JSON.stringify({ description: editDesc.trim(), amount }),
       });
       setTxs(prev => prev.map(t => t.id === id ? { ...t, ...updated } : t));
+      refreshRelatedData(txs.find(t => t.id === id));
       setEditingId(null);
       toast({ title: "Ingreso actualizado" });
     } catch (e: any) { toast({ title: "Error", description: e.message, variant: "destructive" }); }
@@ -69,9 +79,25 @@ export default function IncomePage() {
     if (!confirm("¿Eliminar este ingreso? Esta acción también ajustará el saldo de la caja.")) return;
     try {
       await authFetch(`/api/income/${id}`, { method: "DELETE" });
+      refreshRelatedData(txs.find(t => t.id === id));
       setTxs(prev => prev.filter(t => t.id !== id));
       toast({ title: "Ingreso eliminado" });
     } catch (e: any) { toast({ title: "Error", description: e.message, variant: "destructive" }); }
+  };
+
+  const refreshRelatedData = (income?: IncomeTx) => {
+    queryClient.invalidateQueries({ queryKey: ["/api/income"] });
+    queryClient.invalidateQueries({ queryKey: ["/api/reservations"] });
+    queryClient.invalidateQueries({ queryKey: ["/api/cash-sessions/current"] });
+    queryClient.invalidateQueries({ queryKey: ["/api/dashboard/stats"] });
+    if (income) {
+      queryClient.invalidateQueries({ queryKey: ["/api/cash-sessions", income.cashSessionId] });
+      if (income.reservationId) {
+        queryClient.invalidateQueries({ queryKey: ["/api/reservations", income.reservationId] });
+        queryClient.invalidateQueries({ queryKey: ["/api/reservations", income.reservationId, "payments"] });
+        queryClient.invalidateQueries({ queryKey: ["/api/reservations", income.reservationId, "anticipos"] });
+      }
+    }
   };
 
   const filtered = txs.filter(t => {
@@ -160,7 +186,7 @@ export default function IncomePage() {
                               className="w-full px-3 py-1.5 text-sm border border-primary/40 rounded-lg outline-none focus:ring-2 focus:ring-primary/20" />
                             <div className="flex items-center gap-2">
                               <span className="text-muted-foreground text-sm">$</span>
-                              <input type="number" value={editAmt} onChange={e => setEditAmt(e.target.value)}
+                              <input type="number" min="0.01" step="0.01" value={editAmt} onChange={e => setEditAmt(e.target.value)}
                                 className="w-36 px-3 py-1.5 text-sm border border-primary/40 rounded-lg outline-none focus:ring-2 focus:ring-primary/20 font-semibold" />
                             </div>
                           </div>

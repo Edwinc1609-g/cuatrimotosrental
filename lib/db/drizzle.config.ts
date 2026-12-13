@@ -1,12 +1,15 @@
 import { defineConfig } from "drizzle-kit";
-import path from "path";
 
-const dbPath = process.env.DB_PATH || path.join(process.cwd(), "data", "quadtours.db");
+const databaseUrl = process.env.DATABASE_URL;
+if (!databaseUrl) {
+  throw new Error("DATABASE_URL is required to run Drizzle commands.");
+}
 
 export default defineConfig({
-  schema: path.join(__dirname, "./src/schema/index.ts"),
-  dialect: "turso",
+  schema: "./src/schema/*.ts",
+  out: "./drizzle",
+  dialect: "postgresql",
   dbCredentials: {
-    url: `file:${dbPath}`,
+    url: databaseUrl,
   },
 });

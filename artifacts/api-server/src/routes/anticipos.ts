@@ -66,7 +66,7 @@ router.post("/anticipos/:id/register-to-cash", requireAuth, async (req, res) => 
     const [tx] = await db.insert(cashTransactionsTable).values({
       cashSessionId: session.id,
       type: "income",
-      category: "reservation_payment",
+      category: "reservation_advance",
       description: anticipo.description || `Anticipo reserva ${reservation?.reservationCode ?? ""}`,
       amount: anticipo.amount,
       reservationId: anticipo.reservationId,

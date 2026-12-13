@@ -67,7 +67,7 @@ router.get("/reservations", requireAuth, async (req, res) => {
 router.post("/reservations", requireAuth, async (req, res) => {
   try {
     const cid = req.auth!.companyId;
-    const { clientName, clientEmail, clientPhone, tourRouteId, motoId, allianceId, guideId, date, startTime, numPassengers, totalPrice, paidAmount, notes } = req.body;
+    const { clientName, clientEmail, clientPhone, clientDocumentType, clientDocumentNumber, clientBirthDate, clientEmergencyContact, clientEmergencyPhone, clientId, tourRouteId, motoId, allianceId, guideId, date, startTime, numPassengers, totalPrice, paidAmount, notes } = req.body;
 
     const [route] = await db.select().from(tourRoutesTable)
       .where(and(eq(tourRoutesTable.id, tourRouteId), eq(tourRoutesTable.companyId, cid)));
@@ -119,8 +119,17 @@ router.post("/reservations", requireAuth, async (req, res) => {
       ? await db.select().from(motosTable).where(and(eq(motosTable.id, motoId), eq(motosTable.companyId, cid)))
       : [undefined];
 
-    // Auto-register titular as client (fire & forget)
-    upsertClient(cid, { name: clientName, phone: clientPhone, email: clientEmail }).catch(() => {});
+    // Register or reuse the titular in the clients catalog before completing the reservation.
+    await upsertClient(cid, {
+      name: clientName,
+      phone: clientPhone,
+      email: clientEmail,
+      documentType: clientDocumentType,
+      documentNumber: clientDocumentNumber,
+      birthDate: clientBirthDate,
+      emergencyContact: clientEmergencyContact,
+      emergencyPhone: clientEmergencyPhone,
+    });
 
     res.status(201).json(formatReservation(row, route, moto, allianceData, guideData));
   } catch (err) { req.log.error(err); res.status(500).json({ error: "Internal server error" }); }
@@ -293,7 +302,7 @@ router.get("/reservations/:id/payments", requireAuth, async (req, res) => {
       .where(and(eq(cashTransactionsTable.reservationId, id), eq(cashTransactionsTable.type, "income")))
       .orderBy(cashTransactionsTable.createdAt);
 
-    const pmIds = [...new Set(txs.map(t => t.paymentMethodId).filter(Boolean))];
+    const pmIds = [...new Set(txs.map(t => t.paymentMethodId).filter((id): id is number => id !== null))];
     const pms = pmIds.length > 0
       ? await db.select().from(paymentMethodsTable)
           .where(and(inArray(paymentMethodsTable.id, pmIds), eq(paymentMethodsTable.companyId, cid)))
@@ -304,7 +313,7 @@ router.get("/reservations/:id/payments", requireAuth, async (req, res) => {
   } catch (err) { req.log.error(err); res.status(500).json({ error: "Internal server error" }); }
 });
 
-// POST /reservations/:id/anticipos — register an anticipo WITHOUT touching the cash register
+// POST /reservations/:id/anticipos — register an advance as a cash income
 router.post("/reservations/:id/anticipos", requireAuth, async (req, res) => {
   try {
     const cid = req.auth!.companyId;
@@ -315,39 +324,79 @@ router.post("/reservations/:id/anticipos", requireAuth, async (req, res) => {
       return res.status(400).json({ error: "amount must be a positive number" });
     }
 
-    const [reservation] = await db.select().from(reservationsTable)
-      .where(and(eq(reservationsTable.id, id), eq(reservationsTable.companyId, cid)));
-    if (!reservation) return res.status(404).json({ error: "Reservation not found" });
-
     const amt = parseFloat(amount);
 
-    let paymentMethodName = "Efectivo";
-    if (paymentMethodId) {
-      const [pm] = await db.select().from(paymentMethodsTable)
-        .where(and(eq(paymentMethodsTable.id, parseInt(paymentMethodId)), eq(paymentMethodsTable.companyId, cid)));
-      if (pm) paymentMethodName = pm.name;
-    }
+    const result = await db.transaction(async (tx) => {
+      const [reservation] = await tx.select().from(reservationsTable)
+        .where(and(eq(reservationsTable.id, id), eq(reservationsTable.companyId, cid)));
+      if (!reservation) return { ok: false as const, status: 404, error: "Reservation not found" };
 
-    const desc = description || `Anticipo reserva ${reservation.reservationCode} — ${paymentMethodName}`;
+      const [session] = await tx.select().from(cashSessionsTable)
+        .where(and(eq(cashSessionsTable.companyId, cid), eq(cashSessionsTable.status, "open")));
+      if (!session) return { ok: false as const, status: 400, error: "NO_CASH_SESSION" };
 
-    const [anticipo] = await db.insert(anticiposTable).values({
-      companyId: cid,
-      reservationId: id,
-      amount: amt,
-      paymentMethodId: paymentMethodId ? parseInt(paymentMethodId) : null,
-      description: desc,
-      paidBy: paidBy || "Operador",
-    }).returning();
+      let paymentMethodName = "Efectivo";
+      if (paymentMethodId) {
+        const [pm] = await tx.select().from(paymentMethodsTable)
+          .where(and(eq(paymentMethodsTable.id, parseInt(paymentMethodId)), eq(paymentMethodsTable.companyId, cid)));
+        if (pm) paymentMethodName = pm.name;
+      }
 
-    const newPaid = (reservation.paidAmount || 0) + amt;
-    const newStatus = newPaid >= (reservation.totalPrice || 0) ? "confirmed" : reservation.status;
-    const [updated] = await db.update(reservationsTable)
-      .set({ paidAmount: newPaid, ...(newStatus !== reservation.status && { status: newStatus }) })
-      .where(eq(reservationsTable.id, id)).returning();
+      const desc = description || `Anticipo reserva ${reservation.reservationCode} — ${paymentMethodName}`;
+      const parsedPaymentMethodId = paymentMethodId ? parseInt(paymentMethodId) : null;
+
+      const [anticipo] = await tx.insert(anticiposTable).values({
+        companyId: cid,
+        reservationId: id,
+        amount: amt,
+        paymentMethodId: parsedPaymentMethodId,
+        description: desc,
+        paidBy: paidBy || "Operador",
+      }).returning();
+
+      const [cashTransaction] = await tx.insert(cashTransactionsTable).values({
+        cashSessionId: session.id,
+        type: "income",
+        category: "reservation_advance",
+        description: desc,
+        amount: amt,
+        reservationId: id,
+        paymentMethodId: parsedPaymentMethodId,
+        createdBy: paidBy || "Operador",
+      }).returning();
+
+      const [registeredAnticipo] = await tx.update(anticiposTable)
+        .set({ cashTransactionId: cashTransaction.id })
+        .where(eq(anticiposTable.id, anticipo.id))
+        .returning();
+
+      await tx.update(cashSessionsTable)
+        .set({ totalIncome: sql`total_income + ${amt}` })
+        .where(and(eq(cashSessionsTable.id, session.id), eq(cashSessionsTable.companyId, cid)));
+
+      const newPaid = (reservation.paidAmount || 0) + amt;
+      const newStatus = newPaid >= (reservation.totalPrice || 0) ? "confirmed" : reservation.status;
+      const [updated] = await tx.update(reservationsTable)
+        .set({ paidAmount: newPaid, ...(newStatus !== reservation.status && { status: newStatus }) })
+        .where(and(eq(reservationsTable.id, id), eq(reservationsTable.companyId, cid)))
+        .returning();
+
+      return {
+        ok: true as const,
+        anticipo: registeredAnticipo,
+        reservation: updated,
+      };
+    });
+
+    if (!result.ok) return res.status(result.status).json({ error: result.error });
 
     res.status(201).json({
-      anticipo: { ...anticipo, createdAt: anticipo.createdAt?.toISOString?.() || anticipo.createdAt },
-      reservation: formatReservation(updated),
+      anticipo: {
+        ...result.anticipo,
+        createdAt: result.anticipo.createdAt?.toISOString?.() || result.anticipo.createdAt,
+        registeredToCash: true,
+      },
+      reservation: formatReservation(result.reservation),
     });
   } catch (err) { req.log.error(err); res.status(500).json({ error: "Internal server error" }); }
 });
@@ -366,7 +415,7 @@ router.get("/reservations/:id/anticipos", requireAuth, async (req, res) => {
       .where(and(eq(anticiposTable.reservationId, id), eq(anticiposTable.companyId, cid)))
       .orderBy(anticiposTable.createdAt);
 
-    const pmIds = [...new Set(anticipos.map(a => a.paymentMethodId).filter(Boolean))];
+    const pmIds = [...new Set(anticipos.map(a => a.paymentMethodId).filter((id): id is number => id !== null))];
     const pms = pmIds.length > 0
       ? await db.select().from(paymentMethodsTable)
           .where(and(inArray(paymentMethodsTable.id, pmIds), eq(paymentMethodsTable.companyId, cid)))
@@ -405,7 +454,7 @@ router.post("/reservations/:id/anticipos/:anticipoId/register-to-cash", requireA
     const [tx] = await db.insert(cashTransactionsTable).values({
       cashSessionId: session.id,
       type: "income",
-      category: "reservation_payment",
+      category: "reservation_advance",
       description: anticipo.description || `Anticipo reserva ${reservation.reservationCode}`,
       amount: anticipo.amount,
       reservationId: id,

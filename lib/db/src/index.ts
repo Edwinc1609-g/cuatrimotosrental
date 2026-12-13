@@ -1,40 +1,25 @@
-import { drizzle } from "drizzle-orm/sqlite-proxy";
-import { DatabaseSync } from "node:sqlite";
+import { drizzle } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
 import * as schema from "./schema";
-import path from "path";
-import fs from "fs";
 
-const dbPath = process.env.DB_PATH || path.join(process.cwd(), "data", "quadtours.db");
+const databaseUrl = process.env.DATABASE_URL;
 
-const dbDir = path.dirname(dbPath);
-if (!fs.existsSync(dbDir)) {
-  fs.mkdirSync(dbDir, { recursive: true });
+if (!databaseUrl) {
+  throw new Error("DATABASE_URL is required to connect to PostgreSQL.");
 }
 
-const sqlite = new DatabaseSync(dbPath);
-sqlite.exec("PRAGMA journal_mode = WAL;");
-sqlite.exec("PRAGMA foreign_keys = ON;");
+const poolSize = Number(process.env.DB_POOL_MAX ?? "10");
+if (!Number.isInteger(poolSize) || poolSize < 1 || poolSize > 50) {
+  throw new Error("DB_POOL_MAX must be an integer between 1 and 50.");
+}
 
-export const db = drizzle(
-  async (sql: string, params: any[], method: string) => {
-    const stmt = sqlite.prepare(sql);
-    try {
-      if (method === "run") {
-        stmt.run(...params);
-        return { rows: [] };
-      }
-      if (method === "get") {
-        const row = stmt.get(...params) as Record<string, unknown> | undefined;
-        return { rows: row ? Object.values(row) : [] };
-      }
-      const rows = stmt.all(...params) as Record<string, unknown>[];
-      return { rows: rows.map((r) => Object.values(r)) };
-    } catch (err) {
-      console.error("SQLite error:", err, "\nSQL:", sql, "\nParams:", params);
-      throw err;
-    }
-  },
-  { schema, logger: false },
-);
+export const client = postgres(databaseUrl, {
+  max: poolSize,
+  idle_timeout: 20,
+  connect_timeout: 10,
+  prepare: false,
+});
+
+export const db = drizzle(client, { schema });
 
 export * from "./schema";

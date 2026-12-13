@@ -8,17 +8,21 @@
     "./schema": "./src/schema/index.ts"
   },
   "scripts": {
-    "push": "drizzle-kit push --config ./drizzle.config.ts",
-    "push-force": "drizzle-kit push --force --config ./drizzle.config.ts"
+    "generate": "node --env-file=../../.env ./node_modules/drizzle-kit/bin.cjs generate --config ./drizzle.config.ts",
+    "migrate": "node --env-file=../../.env ./node_modules/drizzle-kit/bin.cjs migrate --config ./drizzle.config.ts",
+    "import-sqlite": "node --env-file=../../.env ./scripts/import-sqlite.mjs"
   },
   "dependencies": {
     "drizzle-orm": "catalog:",
     "drizzle-zod": "^0.8.3",
+    "postgres": "^3.4.7",
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@libsql/client": "^0.14.0",
     "@types/node": "catalog:",
     "drizzle-kit": "^0.31.9"
+  },
+  "engines": {
+    "node": ">=22.13.0"
   }
 }

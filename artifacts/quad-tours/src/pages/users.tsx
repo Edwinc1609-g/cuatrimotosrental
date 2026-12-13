@@ -44,10 +44,7 @@ function useUsers() {
   const base = (import.meta.env.BASE_URL ?? "").replace(/\/$/, "");
   return useQuery<CompanyUser[]>({
     queryKey: ["/api/users"],
-    queryFn: () => authFetch(`${base}/api/users`).then(r => {
-      if (!r.ok) throw new Error("Error al cargar usuarios");
-      return r.json();
-    }),
+    queryFn: () => authFetch(`${base}/api/users`),
   });
 }
 
@@ -59,7 +56,7 @@ export default function UsersPage() {
   const base = (import.meta.env.BASE_URL ?? "").replace(/\/$/, "");
 
   const deactivateMut = useMutation({
-    mutationFn: (id: number) => authFetch(`${base}/api/users/${id}`, { method: "DELETE" }).then(r => r.json()),
+    mutationFn: (id: number) => authFetch(`${base}/api/users/${id}`, { method: "DELETE" }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/users"] });
       toast({ title: "Usuario desactivado" });
@@ -68,7 +65,11 @@ export default function UsersPage() {
   });
 
   const activateMut = useMutation({
-    mutationFn: (id: number) => authFetch(`${base}/api/users/${id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ active: true }) }).then(r => r.json()),
+    mutationFn: (id: number) => authFetch(`${base}/api/users/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ active: true }),
+    }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/users"] });
       toast({ title: "Usuario activado" });
@@ -184,7 +185,7 @@ function CreateUserPanel({ onClose }: { onClose: () => void }) {
   const queryClient = useQueryClient();
   const base = (import.meta.env.BASE_URL ?? "").replace(/\/$/, "");
 
-  const { register, handleSubmit, formState: { errors } } = useForm({
+  const { register, handleSubmit, formState: { errors } } = useForm<z.infer<typeof createSchema>>({
     resolver: zodResolver(createSchema),
     defaultValues: { role: "guide" as const },
   });
@@ -194,9 +195,6 @@ function CreateUserPanel({ onClose }: { onClose: () => void }) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(data),
-    }).then(async r => {
-      if (!r.ok) { const err = await r.json(); throw new Error(err.error || "Error"); }
-      return r.json();
     }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/users"] });
@@ -275,9 +273,6 @@ function EditUserPanel({ user, onClose }: { user: CompanyUser, onClose: () => vo
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
-      }).then(async r => {
-        if (!r.ok) { const err = await r.json(); throw new Error(err.error || "Error"); }
-        return r.json();
       });
     },
     onSuccess: () => {

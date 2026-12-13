@@ -1,12 +1,12 @@
-import { sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
+import { pgTable, text, serial, boolean, timestamp } from "drizzle-orm/pg-core";
 
-export const companiesTable = sqliteTable("companies", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const companiesTable = pgTable("companies", {
+  id: serial("id").primaryKey(),
   code: text("code").notNull().unique(),
   name: text("name").notNull(),
-  trialEndsAt: integer("trial_ends_at", { mode: "timestamp" }),
-  active: integer("active", { mode: "boolean" }).notNull().default(true),
-  createdAt: integer("created_at", { mode: "timestamp" }).notNull().$defaultFn(() => new Date()),
+  trialEndsAt: timestamp("trial_ends_at", { withTimezone: true, mode: "date" }),
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().$defaultFn(() => new Date()),
 });
 
 export type Company = typeof companiesTable.$inferSelect;

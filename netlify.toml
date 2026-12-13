@@ -1,0 +1,11 @@
+[build]
+  command = "pnpm --filter @workspace/quad-tours build"
+  publish = "artifacts/quad-tours/dist/public"
+
+[build.environment]
+  NODE_VERSION = "22.13.0"
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

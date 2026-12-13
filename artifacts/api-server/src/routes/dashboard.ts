@@ -6,23 +6,43 @@ import { requireAuth } from "../middleware/auth";
 
 const router = Router();
 
+function dateInBogota(date: Date): string {
+  const parts = new Intl.DateTimeFormat("en", {
+    timeZone: "America/Bogota",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const year = parts.find((part) => part.type === "year")?.value;
+  const month = parts.find((part) => part.type === "month")?.value;
+  const day = parts.find((part) => part.type === "day")?.value;
+  if (!year || !month || !day) {
+    throw new Error("Unable to determine the current date in America/Bogota.");
+  }
+  return `${year}-${month}-${day}`;
+}
+
+function addCalendarDays(date: string, days: number): string {
+  const value = new Date(`${date}T00:00:00Z`);
+  value.setUTCDate(value.getUTCDate() + days);
+  return value.toISOString().slice(0, 10);
+}
+
 router.get("/dashboard/stats", requireAuth, async (req, res) => {
   try {
     const cid = req.auth!.companyId;
 
-    const thirtyDaysAgo = new Date();
-    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 29);
-    const thirtyDaysAgoStr = thirtyDaysAgo.toISOString().split("T")[0];
-
-    const today = new Date().toISOString().split("T")[0];
-    const startOfMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split("T")[0];
-    const startOfLastMonth = new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1).toISOString().split("T")[0];
-    const endOfLastMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 0).toISOString().split("T")[0];
+    const today = dateInBogota(new Date());
+    const [year, month] = today.split("-").map(Number);
+    const startOfMonth = `${year}-${String(month).padStart(2, "0")}-01`;
+    const startOfLastMonth = new Date(Date.UTC(year, month - 2, 1)).toISOString().slice(0, 10);
+    const endOfLastMonth = new Date(Date.UTC(year, month - 1, 0)).toISOString().slice(0, 10);
+    const thirtyDaysAgoStr = addCalendarDays(today, -29);
 
     // Daily income/expense for last 30 days
     const dailyTxs = await db
       .select({
-        day: sql<string>`date(${cashTransactionsTable.createdAt})`,
+        day: sql<string>`(${cashTransactionsTable.createdAt} AT TIME ZONE 'America/Bogota')::date::text`,
         type: cashTransactionsTable.type,
         total: sql<number>`coalesce(sum(${cashTransactionsTable.amount}), 0)`,
       })
@@ -30,15 +50,13 @@ router.get("/dashboard/stats", requireAuth, async (req, res) => {
       .innerJoin(cashSessionsTable, eq(cashTransactionsTable.cashSessionId, cashSessionsTable.id))
       .where(and(
         eq(cashSessionsTable.companyId, cid),
-        gte(sql`date(${cashTransactionsTable.createdAt})`, thirtyDaysAgoStr),
+        sql`(${cashTransactionsTable.createdAt} AT TIME ZONE 'America/Bogota')::date >= ${thirtyDaysAgoStr}::date`,
       ))
-      .groupBy(sql`date(${cashTransactionsTable.createdAt})`, cashTransactionsTable.type);
+      .groupBy(sql`(${cashTransactionsTable.createdAt} AT TIME ZONE 'America/Bogota')::date::text`, cashTransactionsTable.type);
 
     const dailyMap: Record<string, { income: number; expenses: number }> = {};
     for (let i = 29; i >= 0; i--) {
-      const d = new Date();
-      d.setDate(d.getDate() - i);
-      const key = d.toISOString().split("T")[0];
+      const key = addCalendarDays(today, -i);
       dailyMap[key] = { income: 0, expenses: 0 };
     }
     for (const tx of dailyTxs) {
@@ -56,7 +74,10 @@ router.get("/dashboard/stats", requireAuth, async (req, res) => {
       .select({ type: cashTransactionsTable.type, total: sql<number>`coalesce(sum(${cashTransactionsTable.amount}), 0)` })
       .from(cashTransactionsTable)
       .innerJoin(cashSessionsTable, eq(cashTransactionsTable.cashSessionId, cashSessionsTable.id))
-      .where(and(eq(cashSessionsTable.companyId, cid), gte(sql`date(${cashTransactionsTable.createdAt})`, startOfMonth)))
+      .where(and(
+        eq(cashSessionsTable.companyId, cid),
+        sql`(${cashTransactionsTable.createdAt} AT TIME ZONE 'America/Bogota')::date >= ${startOfMonth}::date`,
+      ))
       .groupBy(cashTransactionsTable.type);
 
     const thisMonthIncome = Number(monthTxs.find(t => t.type === "income")?.total || 0);
@@ -69,8 +90,8 @@ router.get("/dashboard/stats", requireAuth, async (req, res) => {
       .innerJoin(cashSessionsTable, eq(cashTransactionsTable.cashSessionId, cashSessionsTable.id))
       .where(and(
         eq(cashSessionsTable.companyId, cid),
-        gte(sql`date(${cashTransactionsTable.createdAt})`, startOfLastMonth),
-        sql`date(${cashTransactionsTable.createdAt}) <= ${endOfLastMonth}`,
+        sql`(${cashTransactionsTable.createdAt} AT TIME ZONE 'America/Bogota')::date >= ${startOfLastMonth}::date`,
+        sql`(${cashTransactionsTable.createdAt} AT TIME ZONE 'America/Bogota')::date <= ${endOfLastMonth}::date`,
       ))
       .groupBy(cashTransactionsTable.type);
 
@@ -104,7 +125,7 @@ router.get("/dashboard/stats", requireAuth, async (req, res) => {
       .innerJoin(cashSessionsTable, eq(cashTransactionsTable.cashSessionId, cashSessionsTable.id))
       .where(and(
         eq(cashSessionsTable.companyId, cid),
-        sql`date(${cashTransactionsTable.createdAt}) = ${today}`,
+        sql`(${cashTransactionsTable.createdAt} AT TIME ZONE 'America/Bogota')::date = ${today}::date`,
         eq(cashTransactionsTable.type, "income"),
       ));
 
@@ -124,9 +145,7 @@ router.get("/dashboard/stats", requireAuth, async (req, res) => {
       ));
 
     // --- NEW: Weekly reservation counts (last 7 days) ---
-    const sevenDaysAgo = new Date();
-    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
-    const sevenDaysAgoStr = sevenDaysAgo.toISOString().split("T")[0];
+    const sevenDaysAgoStr = addCalendarDays(today, -6);
 
     const weeklyRaw = await db
       .select({ day: reservationsTable.date, count: sql<number>`count(*)` })

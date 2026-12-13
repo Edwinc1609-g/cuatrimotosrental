@@ -1,6 +1,12 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { getToken, setToken, authFetch } from "@/lib/auth-fetch";
-import { setAuthTokenGetter } from "@workspace/api-client-react";
+import { setAuthTokenGetter, setBaseUrl } from "@workspace/api-client-react";
+
+const apiUrl = import.meta.env.VITE_API_URL?.trim();
+if (import.meta.env.PROD && !apiUrl) {
+  throw new Error("VITE_API_URL must be configured for production builds.");
+}
+setBaseUrl(apiUrl || null);
 
 export interface AuthCompany {
   id: number;
@@ -27,7 +33,7 @@ interface AuthState {
 }
 
 interface AuthContextValue extends AuthState {
-  login: (companyCode: string, email: string, password: string) => Promise<void>;
+  login: (companyCode: string, email: string, password: string, requiredRole?: string) => Promise<AuthUser>;
   logout: () => void;
   register: (data: {
     companyName: string;
@@ -40,7 +46,7 @@ interface AuthContextValue extends AuthState {
 
 const AuthContext = createContext<AuthContextValue>({
   token: null, user: null, company: null, isLoading: true,
-  login: async () => {}, logout: () => {}, register: async () => {},
+  login: async () => { throw new Error("AuthProvider is missing"); }, logout: () => {}, register: async () => {},
 });
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -71,12 +77,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       });
   }, []);
 
-  const login = useCallback(async (companyCode: string, email: string, password: string) => {
+  const login = useCallback(async (companyCode: string, email: string, password: string, requiredRole?: string) => {
     const data = await authFetch("/api/auth/login", {
       method: "POST",
       body: JSON.stringify({ companyCode, email, password }),
     });
+    if (requiredRole && data.user.role !== requiredRole) {
+      throw new Error("Esta cuenta no tiene el rol requerido para entrar al portal.");
+    }
     applySession(data.token, data.user, data.company);
+    return data.user as AuthUser;
   }, [applySession]);
 
   const logout = useCallback(() => {

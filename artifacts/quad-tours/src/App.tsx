@@ -24,6 +24,8 @@ import ExpensesPage from "@/pages/expenses";
 import AnticipOsPage from "@/pages/anticipos";
 import IncomePage from "@/pages/income";
 import PaquetesPage from "@/pages/paquetes";
+import { PayablesPage, ReceivablesPage } from "@/pages/debts";
+import GuidePortalPage from "@/pages/guide-portal";
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient({
@@ -31,14 +33,16 @@ const queryClient = new QueryClient({
 });
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const { token, isLoading } = useAuth();
+  const { token, user, isLoading } = useAuth();
   const [, setLocation] = useLocation();
 
   React.useEffect(() => {
     if (!isLoading && !token) {
       setLocation("/auth");
+    } else if (!isLoading && user?.role === "guide") {
+      setLocation("/guia");
     }
-  }, [isLoading, token, setLocation]);
+  }, [isLoading, token, user, setLocation]);
 
   if (isLoading) {
     return (
@@ -51,7 +55,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
     );
   }
 
-  if (!token) return null;
+  if (!token || user?.role === "guide") return null;
 
   return <>{children}</>;
 }
@@ -59,6 +63,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 function AppRouter() {
   return (
     <Switch>
+      <Route path="/guia" component={GuidePortalPage} />
       <Route path="/auth" component={AuthPage} />
       <Route>
         <ProtectedRoute>
@@ -78,6 +83,8 @@ function AppRouter() {
                 <Route path="/settings" component={SettingsPage} />
                 <Route path="/users" component={UsersPage} />
                 <Route path="/clients" component={ClientsPage} />
+                <Route path="/income/debtors" component={ReceivablesPage} />
+                <Route path="/expenses/creditors" component={PayablesPage} />
                 <Route path="/expenses" component={ExpensesPage} />
                 <Route path="/anticipos" component={AnticipOsPage} />
                 <Route path="/income" component={IncomePage} />

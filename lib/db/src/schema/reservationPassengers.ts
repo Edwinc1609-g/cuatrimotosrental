@@ -1,10 +1,10 @@
-import { sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
+import { pgTable, text, integer, serial } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { reservationsTable } from "./reservations";
 
-export const reservationPassengersTable = sqliteTable("reservation_passengers", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const reservationPassengersTable = pgTable("reservation_passengers", {
+  id: serial("id").primaryKey(),
   reservationId: integer("reservation_id").notNull().references(() => reservationsTable.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
   documentType: text("document_type").notNull().default("cedula"),

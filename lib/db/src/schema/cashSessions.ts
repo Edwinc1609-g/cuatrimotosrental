@@ -1,17 +1,17 @@
-import { sqliteTable, text, integer, real } from "drizzle-orm/sqlite-core";
+import { pgTable, text, integer, serial, numeric, timestamp } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { companiesTable } from "./companies";
 
-export const cashSessionsTable = sqliteTable("cash_sessions", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const cashSessionsTable = pgTable("cash_sessions", {
+  id: serial("id").primaryKey(),
   companyId: integer("company_id").references(() => companiesTable.id),
-  openedAt: integer("opened_at", { mode: "timestamp" }).notNull().$defaultFn(() => new Date()),
-  closedAt: integer("closed_at", { mode: "timestamp" }),
-  openingBalance: real("opening_balance").notNull().default(0),
-  closingBalance: real("closing_balance"),
-  totalIncome: real("total_income").notNull().default(0),
-  totalExpenses: real("total_expenses").notNull().default(0),
+  openedAt: timestamp("opened_at", { withTimezone: true, mode: "date" }).notNull().$defaultFn(() => new Date()),
+  closedAt: timestamp("closed_at", { withTimezone: true, mode: "date" }),
+  openingBalance: numeric("opening_balance", { precision: 14, scale: 2, mode: "number" }).notNull().default(0),
+  closingBalance: numeric("closing_balance", { precision: 14, scale: 2, mode: "number" }),
+  totalIncome: numeric("total_income", { precision: 14, scale: 2, mode: "number" }).notNull().default(0),
+  totalExpenses: numeric("total_expenses", { precision: 14, scale: 2, mode: "number" }).notNull().default(0),
   notes: text("notes"),
   status: text("status").notNull().default("open"),
   openedBy: text("opened_by").notNull(),

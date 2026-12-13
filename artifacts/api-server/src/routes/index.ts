@@ -13,7 +13,6 @@ import usersRouter from "./users";
 import passengersRouter from "./passengers";
 import dashboardRouter from "./dashboard";
 import clientsRouter from "./clients";
-import migrationRouter from "./migration";
 import reportsRouter from "./reports";
 import expenseCategoriesRouter from "./expenseCategories";
 import expensesRouter from "./expenses";
@@ -21,11 +20,17 @@ import anticiposRouter from "./anticipos";
 import sociosRouter from "./socios";
 import incomeRouter from "./income";
 import paquetesRouter from "./paquetes";
+import debtsRouter from "./debts";
+import guideRouter from "./guide";
+import { requireAuth, restrictGuideAccess } from "../middleware/auth";
 
 const router: IRouter = Router();
 
 router.use(healthRouter);
 router.use(authRouter);       // public — no auth required
+router.use(guideRouter);
+router.use(requireAuth);
+router.use(restrictGuideAccess);
 router.use(tourRoutesRouter);
 router.use(motosRouter);
 router.use(alliancesRouter);
@@ -38,7 +43,6 @@ router.use(usersRouter);
 router.use(passengersRouter);
 router.use(dashboardRouter);
 router.use(clientsRouter);
-router.use(migrationRouter);
 router.use(reportsRouter);
 router.use(expenseCategoriesRouter);
 router.use(expensesRouter);
@@ -46,5 +50,6 @@ router.use(anticiposRouter);
 router.use(sociosRouter);
 router.use(incomeRouter);
 router.use(paquetesRouter);
+router.use(debtsRouter);
 
 export default router;

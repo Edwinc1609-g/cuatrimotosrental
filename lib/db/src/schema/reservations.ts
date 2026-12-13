@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, real } from "drizzle-orm/sqlite-core";
+import { pgTable, text, integer, serial, numeric, boolean, timestamp } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { tourRoutesTable } from "./tourRoutes";
@@ -7,8 +7,8 @@ import { alliancesTable } from "./alliances";
 import { companiesTable } from "./companies";
 import { usersTable } from "./users";
 
-export const reservationsTable = sqliteTable("reservations", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const reservationsTable = pgTable("reservations", {
+  id: serial("id").primaryKey(),
   companyId: integer("company_id").references(() => companiesTable.id),
   reservationCode: text("reservation_code").notNull().unique(),
   clientName: text("client_name").notNull(),
@@ -22,15 +22,15 @@ export const reservationsTable = sqliteTable("reservations", {
   startTime: text("start_time").notNull(),
   endTime: text("end_time").notNull(),
   numPassengers: integer("num_passengers").notNull().default(1),
-  totalPrice: real("total_price").notNull(),
-  paidAmount: real("paid_amount").notNull().default(0),
-  commissionAmount: real("commission_amount").notNull().default(0),
-  commissionPaid: integer("commission_paid", { mode: "boolean" }).notNull().default(false),
-  commissionPaidAt: integer("commission_paid_at", { mode: "timestamp" }),
+  totalPrice: numeric("total_price", { precision: 14, scale: 2, mode: "number" }).notNull(),
+  paidAmount: numeric("paid_amount", { precision: 14, scale: 2, mode: "number" }).notNull().default(0),
+  commissionAmount: numeric("commission_amount", { precision: 14, scale: 2, mode: "number" }).notNull().default(0),
+  commissionPaid: boolean("commission_paid").notNull().default(false),
+  commissionPaidAt: timestamp("commission_paid_at", { withTimezone: true, mode: "date" }),
   status: text("status").notNull().default("confirmed"),
   notes: text("notes"),
-  createdAt: integer("created_at", { mode: "timestamp" }).notNull().$defaultFn(() => new Date()),
-  updatedAt: integer("updated_at", { mode: "timestamp" }).notNull().$defaultFn(() => new Date()),
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().$defaultFn(() => new Date()),
+  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull().$defaultFn(() => new Date()),
 });
 
 export const insertReservationSchema = createInsertSchema(reservationsTable).omit({ id: true, createdAt: true, updatedAt: true });

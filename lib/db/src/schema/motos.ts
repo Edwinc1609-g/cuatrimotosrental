@@ -1,10 +1,10 @@
-import { sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
+import { pgTable, text, integer, serial, timestamp } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { companiesTable } from "./companies";
 
-export const motosTable = sqliteTable("motos", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
+export const motosTable = pgTable("motos", {
+  id: serial("id").primaryKey(),
   companyId: integer("company_id").references(() => companiesTable.id),
   name: text("name").notNull(),
   plate: text("plate").notNull(),
@@ -14,7 +14,7 @@ export const motosTable = sqliteTable("motos", {
   color: text("color"),
   status: text("status").notNull().default("available"),
   notes: text("notes"),
-  createdAt: integer("created_at", { mode: "timestamp" }).notNull().$defaultFn(() => new Date()),
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().$defaultFn(() => new Date()),
 });
 
 export const insertMotoSchema = createInsertSchema(motosTable).omit({ id: true, createdAt: true });
