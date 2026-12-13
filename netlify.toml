@@ -1,9 +1,10 @@
 [build]
-  command = "corepack pnpm install --frozen-lockfile && corepack pnpm --filter @workspace/quad-tours build"
+  command = "npm install -g pnpm@11.1.3 --no-fund --no-audit && pnpm install --frozen-lockfile && pnpm --filter @workspace/quad-tours build"
   publish = "artifacts/quad-tours/dist/public"
 
 [build.environment]
   NODE_VERSION = "22.13.0"
+  NETLIFY_USE_PNPM = "false"
   NPM_FLAGS = "--ignore-scripts --no-package-lock"
 
 [[redirects]]
