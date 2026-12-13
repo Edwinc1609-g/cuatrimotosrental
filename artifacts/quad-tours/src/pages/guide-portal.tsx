@@ -55,6 +55,7 @@ type GuideReservation = {
   status: string;
   notes: string | null;
   route: {
+    id: number;
     name: string;
     description: string | null;
     durationMinutes: number;
@@ -102,6 +103,66 @@ function reservationStatus(status: string) {
   if (status === "cancelled") return "Cancelada";
   if (status === "completed") return "Finalizada";
   return "Confirmada";
+}
+
+function formatTime12(time: string) {
+  const match = /^(\d{1,2}):(\d{2})/.exec(time);
+  if (!match) return time;
+  const hour24 = Number(match[1]);
+  const minutes = match[2];
+  if (hour24 > 23) return time;
+  const period = hour24 >= 12 ? "PM" : "AM";
+  const hour12 = hour24 % 12 || 12;
+  return `${hour12}:${minutes} ${period}`;
+}
+
+type ReservationGroup = {
+  key: string;
+  reservations: GuideReservation[];
+  routeName: string;
+  startTime: string;
+};
+
+function groupReservations(reservations: GuideReservation[]): ReservationGroup[] {
+  const groups = new Map<string, GuideReservation[]>();
+  const soloReservations: GuideReservation[] = [];
+
+  for (const reservation of reservations) {
+    const routeId = reservation.route?.id;
+    if (!routeId) {
+      soloReservations.push(reservation);
+      continue;
+    }
+    const key = `${reservation.date}-${reservation.startTime}-${routeId}`;
+    const group = groups.get(key) ?? [];
+    group.push(reservation);
+    groups.set(key, group);
+  }
+
+  const grouped: ReservationGroup[] = [];
+  for (const [key, items] of groups) {
+    if (items.length === 1) {
+      soloReservations.push(items[0]);
+      continue;
+    }
+    grouped.push({
+      key,
+      reservations: items,
+      routeName: items[0].route?.name ?? "Ruta no disponible",
+      startTime: items[0].startTime,
+    });
+  }
+
+  for (const reservation of soloReservations) {
+    grouped.push({
+      key: `reservation-${reservation.id}`,
+      reservations: [reservation],
+      routeName: reservation.route?.name ?? "Ruta no disponible",
+      startTime: reservation.startTime,
+    });
+  }
+
+  return grouped.sort((a, b) => a.startTime.localeCompare(b.startTime));
 }
 
 function PaymentSummary({ reservation }: { reservation: GuideReservation }) {
@@ -235,7 +296,7 @@ function ReservationDetails({ reservation }: { reservation: GuideReservation }) 
     <details className="group rounded-2xl border border-slate-200 bg-white shadow-sm">
       <summary className="flex min-h-20 cursor-pointer list-none items-center gap-3 p-4 [&::-webkit-details-marker]:hidden sm:px-5">
         <div className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl bg-orange-50 text-orange-700">
-          <span className="text-lg font-bold leading-none">{reservation.startTime.slice(0, 5)}</span>
+          <span className="text-lg font-bold leading-none">{formatTime12(reservation.startTime)}</span>
           <span className="mt-1 text-[10px] font-medium leading-none">INICIO</span>
         </div>
         <div className="min-w-0 flex-1">
@@ -260,7 +321,7 @@ function ReservationDetails({ reservation }: { reservation: GuideReservation }) 
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="flex items-start gap-2.5 text-sm">
             <Clock3 className="mt-0.5 h-4 w-4 shrink-0 text-orange-500" />
-            <div><p className="font-semibold text-slate-800">Horario</p><p className="text-slate-600">{reservation.startTime.slice(0, 5)} – {reservation.endTime.slice(0, 5)}</p></div>
+            <div><p className="font-semibold text-slate-800">Horario</p><p className="text-slate-600">{formatTime12(reservation.startTime)} – {formatTime12(reservation.endTime)}</p></div>
           </div>
           <div className="flex items-start gap-2.5 text-sm">
             <Users className="mt-0.5 h-4 w-4 shrink-0 text-orange-500" />
@@ -352,6 +413,43 @@ function ReservationDetails({ reservation }: { reservation: GuideReservation }) 
             </div>
           </section>
         )}
+      </div>
+    </details>
+  );
+}
+
+function ReservationGroupDetails({ group }: { group: ReservationGroup }) {
+  const passengerCount = group.reservations.reduce((sum, reservation) => sum + reservation.numPassengers, 0);
+  const motoCount = new Set(
+    group.reservations.map(reservation => reservation.moto?.plate).filter(Boolean),
+  ).size;
+
+  return (
+    <details className="group rounded-2xl border border-orange-200 bg-orange-50/60 shadow-sm">
+      <summary className="flex min-h-20 cursor-pointer list-none items-center gap-3 p-4 [&::-webkit-details-marker]:hidden sm:px-5">
+        <div className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl bg-orange-500 text-white">
+          <span className="text-lg font-bold leading-none">{formatTime12(group.startTime)}</span>
+          <span className="mt-1 text-[10px] font-medium leading-none">INICIO</span>
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="font-bold text-slate-900">Reserva de grupo</h3>
+            <span className="rounded-full bg-orange-100 px-2.5 py-1 text-xs font-bold text-orange-800">
+              {group.reservations.length} reservas
+            </span>
+          </div>
+          <p className="mt-1 truncate text-sm font-semibold text-slate-700">{group.routeName}</p>
+          <p className="mt-1 text-xs text-slate-600">
+            {passengerCount} pasajeros · {motoCount} {motoCount === 1 ? "cuatrimoto" : "cuatrimotos"}
+          </p>
+        </div>
+        <ChevronDown className="h-5 w-5 shrink-0 text-orange-600 transition-transform group-open:rotate-180" />
+      </summary>
+
+      <div className="space-y-3 border-t border-orange-200 px-3 py-4 sm:px-4">
+        {group.reservations.map(reservation => (
+          <ReservationDetails key={reservation.id} reservation={reservation} />
+        ))}
       </div>
     </details>
   );
@@ -534,7 +632,11 @@ function GuideCalendar() {
                     </div>
                   ) : (
                     <div className="space-y-3">
-                      {dayReservations.map(reservation => <ReservationDetails key={reservation.id} reservation={reservation} />)}
+                      {groupReservations(dayReservations).map(group => (
+                        group.reservations.length > 1
+                          ? <ReservationGroupDetails key={group.key} group={group} />
+                          : <ReservationDetails key={group.reservations[0].id} reservation={group.reservations[0]} />
+                      ))}
                     </div>
                   )}
                 </section>
